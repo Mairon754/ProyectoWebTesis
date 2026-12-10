@@ -47,6 +47,10 @@ TUMACO_INSTITUTIONS: tuple[tuple[str, str], ...] = (
         "IE_LICEO_SAN_ANDRES_TUMACO",
         "Institución Educativa Liceo San Andrés de Tumaco",
     ),
+    (
+        "IE_FCO_JOSE_CALDAS_BUCHELI",
+        "Institución Educativa Francisco José de Caldas (Bucheli)",
+    ),
 )
 
 INSTITUTION_NAMES: dict[str, str] = dict(TUMACO_INSTITUTIONS)
@@ -59,7 +63,7 @@ def selectable_institutions(
     """Lista mostrada en el formulario.
 
     En fase final solo aparecen las instituciones autorizadas por
-    configuración; en piloto aparecen las 15 instituciones del catálogo.
+    configuración; en piloto aparecen todas las instituciones del catálogo.
     """
 
     if collection_phase == "final":

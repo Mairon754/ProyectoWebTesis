@@ -419,3 +419,10 @@ def test_municipality_select_maps_tumaco_and_other():
         )
         is None
     )
+
+
+def test_participating_schools_are_in_catalog():
+    from app.services.institution_catalog import INSTITUTION_NAMES
+
+    for code in ("IE_LICEO_MAX_SEIDEL", "IE_ITPC", "IE_FCO_JOSE_CALDAS_BUCHELI"):
+        assert code in INSTITUTION_NAMES
