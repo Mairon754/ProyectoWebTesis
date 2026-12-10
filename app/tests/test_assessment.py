@@ -177,7 +177,7 @@ def test_final_collection_rejects_grade_10(app, db_context, demographics):
     previous_phase = app.config.get("COLLECTION_PHASE")
     previous_codes = app.config.get("AUTHORIZED_INSTITUTION_CODES")
     app.config["COLLECTION_PHASE"] = "final"
-    app.config["AUTHORIZED_INSTITUTION_CODES"] = ("INST_TEST",)
+    app.config["AUTHORIZED_INSTITUTION_CODES"] = ("IE_ITIN",)
 
     grade_10 = dict(demographics)
     grade_10["grade"] = 10
@@ -295,7 +295,7 @@ def test_final_collection_is_blocked_until_instrument_is_verified(
     previous_phase = app.config.get("COLLECTION_PHASE")
     previous_codes = app.config.get("AUTHORIZED_INSTITUTION_CODES")
     app.config["COLLECTION_PHASE"] = "final"
-    app.config["AUTHORIZED_INSTITUTION_CODES"] = ("INST_TEST",)
+    app.config["AUTHORIZED_INSTITUTION_CODES"] = ("IE_ITIN",)
 
     try:
         with pytest.raises(
@@ -376,3 +376,46 @@ def test_participant_purge_cascades_from_active_database(assessment_builder):
     assert db.session.execute(
         select(Participant).where(Participant.participant_code == code)
     ).scalar_one_or_none() is None
+
+
+def test_institution_must_come_from_tumaco_catalog(app, db_context, demographics):
+    from app.services.assessment_service import (
+        CURRENT_CONSENT_VERSION,
+        create_assessment,
+    )
+
+    with pytest.raises(AssessmentValidationError):
+        create_assessment(
+            demographics={**demographics, "institution_code": "OTRA_IE"},
+            consent_version=CURRENT_CONSENT_VERSION,
+            consent_accepted=True,
+            assent_accepted=True,
+            guardian_consent_required=True,
+            guardian_consent_reference="GUARD-TEST-001",
+            collection_method="institutional",
+        )
+
+
+def test_municipality_select_maps_tumaco_and_other():
+    from werkzeug.datastructures import MultiDict
+
+    from app.routes.main import _municipality_from_form
+
+    assert (
+        _municipality_from_form(MultiDict({"municipality_choice": "tumaco"}))
+        == "San Andrés de Tumaco"
+    )
+    assert (
+        _municipality_from_form(
+            MultiDict(
+                {"municipality_choice": "otro", "municipality_other": " Pasto "}
+            )
+        )
+        == "Pasto"
+    )
+    assert (
+        _municipality_from_form(
+            MultiDict({"municipality_choice": "otro", "municipality_other": ""})
+        )
+        is None
+    )

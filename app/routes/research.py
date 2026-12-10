@@ -64,7 +64,7 @@ F = TypeVar("F", bound=Callable[..., Any])
 DATASET_LABELS: dict[str, str] = {
     "results": "Resultados RIASEC",
     "ml": "Machine Learning",
-    "transformer": "NLP / Transformers",
+    "transformer": "NLP - Transformers",
     "master": "Maestro de auditoría",
     "quality": "Calidad de datos",
 }
@@ -363,7 +363,7 @@ def export_dataset(kind: str, file_format: str):
     normalized_format = file_format.strip().lower()
     if normalized_kind not in RESEARCH_DATASET_KINDS:
         abort(404)
-    if normalized_format not in {"csv", "xlsx"}:
+    if normalized_format not in {"csv", "csv-excel", "xlsx"}:
         abort(404)
     if (
         normalized_kind in {"master", "quality"}
@@ -388,8 +388,14 @@ def export_dataset(kind: str, file_format: str):
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     filename = f"riasec_{normalized_kind}_{timestamp}.{normalized_format}"
 
-    if normalized_format == "csv":
-        content = export_records_to_csv(records).encode("utf-8-sig")
+    if normalized_format in {"csv", "csv-excel"}:
+        # "csv-excel" usa ";" para que Excel en español separe las columnas.
+        delimiter = ";" if normalized_format == "csv-excel" else ","
+        filename = f"riasec_{normalized_kind}_{timestamp}.csv"
+        content = export_records_to_csv(
+            records,
+            delimiter=delimiter,
+        ).encode("utf-8-sig")
         response = Response(content, mimetype="text/csv; charset=utf-8")
         response.headers[
             "Content-Disposition"

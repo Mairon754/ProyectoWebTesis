@@ -185,6 +185,7 @@
             {% set sensitive_dataset = kind in ['master', 'quality'] %}
             {% set csv_url = url_for('research.export_dataset', kind=kind, file_format='csv') %}
             {% set xlsx_url = url_for('research.export_dataset', kind=kind, file_format='xlsx') %}
+            {% set csv_excel_url = url_for('research.export_dataset', kind=kind, file_format='csv-excel') %}
             <article class="dataset-card">
                 <span class="dataset-card__tag">{{ kind|upper }}</span>
                 <h3>{{ dataset_labels[kind] }}</h3>
@@ -194,7 +195,13 @@
                     <a
                         class="button button--ghost"
                         href="{{ csv_url }}{% if export_query %}?{{ export_query }}{% endif %}"
+                        title="CSV con comas, para Python/pandas"
                     >CSV</a>
+                    <a
+                        class="button button--ghost"
+                        href="{{ csv_excel_url }}{% if export_query %}?{{ export_query }}{% endif %}"
+                        title="CSV con punto y coma, para abrir en Excel en español"
+                    >CSV (Excel)</a>
                     <a
                         class="button button--primary"
                         href="{{ xlsx_url }}{% if export_query %}?{{ export_query }}{% endif %}"

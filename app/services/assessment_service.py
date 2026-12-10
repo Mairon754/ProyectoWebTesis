@@ -41,6 +41,7 @@ from app.services.riasec_service import (
     RiasecScoringError,
     calculate_session_result,
 )
+from app.services.institution_catalog import INSTITUTION_NAMES
 from app.services.quality_service import run_automatic_quality_check
 from app.services.riasec_protocol import INSTRUMENT_VERIFICATION_VERIFIED
 
@@ -221,6 +222,11 @@ def _validate_demographics(
     assert institution_code is not None
     assert municipality is not None
     institution_code = institution_code.upper()
+
+    if institution_code not in INSTITUTION_NAMES:
+        raise AssessmentValidationError(
+            "Selecciona una institución educativa de la lista."
+        )
 
     if collection_phase == "final":
         if grade != 11:

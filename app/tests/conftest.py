@@ -103,7 +103,7 @@ def demographics() -> dict[str, Any]:
     return {
         "age": 17,
         "grade": 11,
-        "institution_code": "INST_TEST",
+        "institution_code": "IE_ITIN",
         "municipality": "Tumaco",
         "zone": "urbana",
         "gender_self_reported": "prefiero_no_responder",

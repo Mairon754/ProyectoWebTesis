@@ -32,7 +32,7 @@
     border: 1px solid var(--color-border);
     border-radius: 16px;
     padding: 0.7rem 0.9rem;
-    background: rgba(255, 255, 255, 0.94);
+    background: var(--color-surface-translucent);
     box-shadow: var(--shadow-sm);
     backdrop-filter: blur(14px);
 }
@@ -143,8 +143,8 @@
 }
 
 .pill--soft {
-    border-color: #dbe1ef;
-    background: #f7f8fc;
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-muted);
     color: var(--color-text-muted);
 }
 
@@ -174,7 +174,7 @@
     border: 1px solid var(--color-border);
     border-radius: 15px;
     padding: 0.58rem 0.72rem;
-    background: rgba(255, 255, 255, 0.96);
+    background: var(--color-surface-translucent);
     cursor: pointer;
     user-select: none;
     transition:
@@ -185,7 +185,7 @@
 }
 
 .answer-option:hover {
-    border-color: #bdc5d6;
+    border-color: var(--color-border-strong);
     transform: translateY(-1px);
     box-shadow: 0 7px 18px rgba(24, 32, 51, 0.07);
 }
@@ -210,9 +210,9 @@
     width: 38px;
     height: 38px;
     place-items: center;
-    border: 1px solid #d6dbe7;
+    border: 1px solid var(--color-border);
     border-radius: 12px;
-    background: #f6f7fb;
+    background: var(--color-surface-muted);
     color: var(--color-text-muted);
     font-size: 0.9rem;
     font-weight: 900;
@@ -226,7 +226,7 @@
 .answer-option.is-selected .answer-option__number {
     border-color: var(--color-primary);
     background: var(--color-primary);
-    color: #ffffff;
+    color: var(--color-on-primary);
 }
 
 .answer-option__label {
@@ -241,7 +241,7 @@
     width: 24px;
     height: 24px;
     place-items: center;
-    border: 1px solid #ccd3e2;
+    border: 1px solid var(--color-border-strong);
     border-radius: 999px;
     color: transparent;
     font-size: 0.75rem;
@@ -252,7 +252,7 @@
 .answer-option.is-selected .answer-option__state {
     border-color: var(--color-primary);
     background: var(--color-primary);
-    color: #ffffff;
+    color: var(--color-on-primary);
 }
 
 .answer-option:has(input:focus-visible) {
@@ -273,7 +273,7 @@
     border: 1px solid rgba(223, 228, 238, 0.86);
     border-radius: 999px;
     padding: 0.36rem 0.68rem;
-    background: rgba(255, 255, 255, 0.88);
+    background: var(--color-surface-translucent);
     color: var(--color-text-muted);
     font-size: 0.7rem;
     font-weight: 720;
@@ -549,7 +549,7 @@
     height: 2.65rem;
     border-radius: 50%;
     background: var(--color-primary);
-    color: #fff;
+    color: var(--color-on-primary);
     font-size: 1.2rem;
 }
 
