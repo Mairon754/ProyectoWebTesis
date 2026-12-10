@@ -36,6 +36,7 @@ from werkzeug.security import check_password_hash
 
 from app.extensions import db
 from app.models import ResearchAuditEvent
+from app.services.institution_catalog import INSTITUTION_NAMES
 from app.services.assessment_service import (
     AssessmentNotFoundError,
     get_assessment,
@@ -351,6 +352,7 @@ def dashboard():
         dataset_labels=DATASET_LABELS,
         dataset_kinds=RESEARCH_DATASET_KINDS,
         export_query=urlencode(export_params),
+        institution_names=INSTITUTION_NAMES,
     )
 
 

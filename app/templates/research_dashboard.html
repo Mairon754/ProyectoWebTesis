@@ -35,9 +35,21 @@
             calidad de los registros y genera datasets para análisis.
         </p>
     </div>
-    <div class="research-hero__badge" aria-label="Prueba piloto">
-        <strong>Prueba piloto</strong>
-        <span>Datos anonimizados</span>
+    <div class="research-hero__side">
+        <div class="mini-prism-stage" aria-hidden="true">
+            <div class="hex-prism">
+                <div class="hex-face hex-face--r"><b>R</b><span>Realista</span></div>
+                <div class="hex-face hex-face--i"><b>I</b><span>Investigador</span></div>
+                <div class="hex-face hex-face--a"><b>A</b><span>Artístico</span></div>
+                <div class="hex-face hex-face--s"><b>S</b><span>Social</span></div>
+                <div class="hex-face hex-face--e"><b>E</b><span>Emprendedor</span></div>
+                <div class="hex-face hex-face--c"><b>C</b><span>Convencional</span></div>
+            </div>
+        </div>
+        <div class="research-hero__badge" aria-label="Prueba piloto">
+            <strong>Prueba piloto</strong>
+            <span>Datos anonimizados</span>
+        </div>
     </div>
 </section>
 
@@ -80,7 +92,7 @@
                     <option
                         value="{{ institution }}"
                         {% if filters.institution_code == institution %}selected{% endif %}
-                    >{{ institution }}</option>
+                    >{{ institution_names.get(institution, institution) }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -253,7 +265,7 @@
                             </td>
                             <td>
                                 Grado {{ assessment.grade }}<br>
-                                {{ assessment.institution_code }}<br>
+                                <span title="{{ assessment.institution_code }}">{{ institution_names.get(assessment.institution_code, assessment.institution_code) }}</span><br>
                                 <small>{{ assessment.municipality }} · {{ assessment.zone }}</small>
                             </td>
                             <td>
