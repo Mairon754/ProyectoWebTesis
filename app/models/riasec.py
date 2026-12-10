@@ -109,6 +109,10 @@ class RiasecResult(db.Model):
     profile_2 = db.Column(db.String(1), nullable=True)
     profile_3 = db.Column(db.String(1), nullable=True)
     holland_code = db.Column(db.String(3), nullable=True)
+    # Código de tres letras con desempate jerárquico documentado en
+    # riasec_service.resolve_holland_code. Nulo solo en filas anteriores a V2.
+    holland_code_resolved = db.Column(db.String(3), nullable=True)
+    tie_break_level = db.Column(db.SmallInteger, nullable=True)
 
     tie_top1 = db.Column(
         db.Boolean,
@@ -175,6 +179,15 @@ class RiasecResult(db.Model):
         db.CheckConstraint(
             "holland_code IS NULL OR holland_code ~ '^[RIASEC]{3}$'",
             name="ck_riasec_results_holland_code",
+        ),
+        db.CheckConstraint(
+            "holland_code_resolved IS NULL OR "
+            "holland_code_resolved ~ '^[RIASEC]{3}$'",
+            name="ck_riasec_results_holland_code_resolved",
+        ),
+        db.CheckConstraint(
+            "tie_break_level IS NULL OR tie_break_level BETWEEN 0 AND 3",
+            name="ck_riasec_results_tie_break_level",
         ),
         db.Index("ix_riasec_results_profile_1", "profile_1"),
         db.Index("ix_riasec_results_holland_code", "holland_code"),

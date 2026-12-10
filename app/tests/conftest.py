@@ -137,6 +137,7 @@ def assessment_builder(
         fill: bool = False,
         finalize: bool = False,
         onet_raw: int = 4,
+        with_texts: bool = False,
     ):
         assessment = create_assessment(
             demographics=demographics,
@@ -147,6 +148,25 @@ def assessment_builder(
             guardian_consent_reference="GUARD-TEST-001",
             collection_method="institutional",
         )
+
+        # Orden metodológico V2: T01-T02 se guardan antes de los ítems O*NET.
+        if fill or with_texts:
+            save_open_response(
+                session_id=assessment.id,
+                prompt_code="T01",
+                response_text=(
+                    "Me gusta aprender tecnología, resolver problemas y crear "
+                    "proyectos digitales durante mi tiempo libre."
+                ),
+            )
+            save_open_response(
+                session_id=assessment.id,
+                prompt_code="T02",
+                response_text=(
+                    "Disfruté desarrollar un proyecto escolar porque pude "
+                    "investigar, organizar información y construir una solución."
+                ),
+            )
 
         if fill:
             questions = get_questions(assessment.id)
@@ -173,22 +193,6 @@ def assessment_builder(
             replace_activity_selections(
                 session_id=assessment.id,
                 activity_codes=["programacion_tecnologia"],
-            )
-            save_open_response(
-                session_id=assessment.id,
-                prompt_code="T01",
-                response_text=(
-                    "Me gusta aprender tecnología, resolver problemas y crear "
-                    "proyectos digitales durante mi tiempo libre."
-                ),
-            )
-            save_open_response(
-                session_id=assessment.id,
-                prompt_code="T02",
-                response_text=(
-                    "Disfruté desarrollar un proyecto escolar porque pude "
-                    "investigar, organizar información y construir una solución."
-                ),
             )
 
         if finalize:

@@ -66,6 +66,27 @@ def test_start_state_and_questions_endpoints(client, db_context, demographics):
 def test_response_and_autosave_endpoints(client, db_context, demographics):
     start = client.post("/api/assessment/start", json=_start_payload(demographics))
     session_id = start.get_json()["data"]["session_id"]
+    blocked = client.post(
+        "/api/assessment/response",
+        json={
+            "session_id": session_id,
+            "item_id": client.get(
+                f"/api/assessment/questions?session_id={session_id}"
+            ).get_json()["data"]["questions"][0]["id"],
+            "response_raw": 4,
+        },
+    )
+    assert blocked.status_code == 409
+
+    for code in ("T01", "T02"):
+        client.post(
+            "/api/assessment/open-response",
+            json={
+                "session_id": session_id,
+                "prompt_code": code,
+                "response_text": "Me interesa aprender tecnología y crear proyectos.",
+            },
+        )
     question = client.get(
         f"/api/assessment/questions?session_id={session_id}"
     ).get_json()["data"]["questions"][0]

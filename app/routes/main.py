@@ -223,9 +223,10 @@ def demographics():
         session.pop("pending_consent", None)
         bind_assessment_to_browser(assessment.id)
 
+        # Orden metodológico V2: el texto libre se recoge antes de los ítems.
         return redirect(
             url_for(
-                "assessment.assessment_page",
+                "assessment.open_questions_page",
                 session_id=assessment.id,
             )
         )

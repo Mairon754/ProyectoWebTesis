@@ -1,4 +1,4 @@
-# Diccionario de datos — contrato primario VOC_RIASEC_TEXT_X_V1
+# Diccionario de datos — contrato primario VOC_RIASEC_TEXT_X_V2
 
 | Campo | Rol | Uso en X | Descripción |
 |---|---|---:|---|
@@ -16,9 +16,13 @@
 | profile_3 | derived_target | No | Tercera posición ordenada cuando es inequívoca. |
 | holland_code | derived_target | No | Código de tres letras únicamente cuando las tres primeras posiciones son únicas. |
 | tie_top1 | derived_target | No | Indica si existe empate exacto en el máximo. |
+| holland_code_resolved | derived_target | No | Código de tres letras para todos los registros, con desempate: puntaje, nº de respuestas 5, nº de respuestas 4–5 y orden fijo R‑I‑A‑S‑E‑C. Etiqueta principal de clasificación. |
+| tie_break_level | derived_target | No | 0 sin empate; 1–2 resuelto por intensidad de respuestas; 3 resuelto por orden fijo. |
 | split | partition | No | train, validation o test, congelado a nivel participante. |
 
 ## Regla de uso
+
+T01–T03 se recogen antes de los 60 ítems O*NET y quedan bloqueadas al iniciar el cuestionario.
 
 Para el experimento comparativo principal, ninguna columna diferente de `texto_combinado` se considera predictor X bajo este contrato. En particular, `record_id`, `collection_phase`, el `participant_code` operativo, las respuestas IP01–IP60 y cualquier variable target quedan excluidas de X.
 

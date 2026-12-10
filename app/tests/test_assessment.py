@@ -23,14 +23,15 @@ def test_create_assessment_starts_anonymous_session(assessment_builder):
     assessment = assessment_builder()
 
     assert assessment.status == "in_progress"
-    assert assessment.current_stage == "onet"
+    # Orden V2: la sesión empieza por las preguntas abiertas.
+    assert assessment.current_stage == "open_questions"
     assert assessment.current_item_index == 1
     assert assessment.participant.participant_code.startswith("RIA-")
     assert assessment.consent_record.consent_accepted is True
 
 
 def test_response_upsert_updates_changed_count_and_progress(assessment_builder):
-    assessment = assessment_builder()
+    assessment = assessment_builder(with_texts=True)
     question = get_questions(assessment.id)[0]
 
     first = register_onet_response(
@@ -376,3 +377,95 @@ def test_participant_purge_cascades_from_active_database(assessment_builder):
     assert db.session.execute(
         select(Participant).where(Participant.participant_code == code)
     ).scalar_one_or_none() is None
+
+
+def test_onet_requires_open_questions_first(assessment_builder):
+    """Orden V2: no se aceptan ítems O*NET sin T01 y T02."""
+
+    from app.services.assessment_service import next_step
+
+    assessment = assessment_builder()
+    question = get_questions(assessment.id)[0]
+
+    assert next_step(assessment.id) == "open_questions"
+    with pytest.raises(AssessmentConflictError):
+        register_onet_response(
+            session_id=assessment.id,
+            item_id=question["id"],
+            response_raw=4,
+        )
+
+
+def test_open_questions_lock_once_onet_starts(assessment_builder):
+    """El texto libre no puede editarse después de ver los ítems."""
+
+    from app.services.assessment_service import (
+        next_step,
+        open_questions_locked,
+        save_open_response,
+    )
+
+    assessment = assessment_builder(with_texts=True)
+    assert next_step(assessment.id) == "onet"
+    assert open_questions_locked(assessment.id) is False
+
+    question = get_questions(assessment.id)[0]
+    register_onet_response(
+        session_id=assessment.id,
+        item_id=question["id"],
+        response_raw=4,
+    )
+
+    assert open_questions_locked(assessment.id) is True
+    with pytest.raises(AssessmentConflictError):
+        save_open_response(
+            session_id=assessment.id,
+            prompt_code="T01",
+            response_text="Texto modificado después de ver los ítems.",
+        )
+
+
+def test_finalize_persists_resolved_holland_code(assessment_builder):
+    assessment = assessment_builder(fill=True, finalize=True, onet_raw=4)
+    result = assessment.riasec_result
+
+    # Todas las dimensiones empatan: el código estricto es nulo, pero el
+    # resuelto siempre existe y declara el nivel de desempate usado.
+    assert result.holland_code is None
+    assert result.holland_code_resolved == "RIA"
+    assert result.tie_break_level == 3
+
+
+def test_web_flow_collects_open_text_before_onet(client, assessment_builder):
+    """Recorrido web V2: abiertas -> 60 ítems; las abiertas quedan cerradas."""
+
+    assessment = assessment_builder()
+    with client.session_transaction() as flask_session:
+        flask_session["active_assessment_id"] = str(assessment.id)
+
+    onet_first = client.get(f"/assessment/{assessment.id}")
+    assert onet_first.status_code == 302
+    assert onet_first.headers["Location"].endswith(
+        f"/assessment/{assessment.id}/open-questions"
+    )
+
+    saved = client.post(
+        f"/assessment/{assessment.id}/open-questions",
+        data={
+            "T01": "Me gusta construir cosas y aprender cómo funcionan.",
+            "T02": "Disfruté un proyecto de ciencias con mis compañeros.",
+            "T03": "",
+        },
+    )
+    assert saved.status_code == 302
+    assert saved.headers["Location"].endswith(f"/assessment/{assessment.id}")
+
+    question = get_questions(assessment.id)[0]
+    register_onet_response(
+        session_id=assessment.id,
+        item_id=question["id"],
+        response_raw=4,
+    )
+    reopened = client.get(f"/assessment/{assessment.id}/open-questions")
+    assert reopened.status_code == 302
+    assert "/open-questions" not in reopened.headers["Location"]

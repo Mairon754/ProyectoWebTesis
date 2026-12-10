@@ -54,7 +54,7 @@ ML_TARGET_COLUMNS: tuple[str, ...] = (
 # El identificador y la fase son metadatos; el predictor experimental es el
 # texto combinado T01-T03. Los seis puntajes RIASEC son la referencia Y
 # primaria y las categorías ordenadas se conservan como derivados.
-PRIMARY_EXPERIMENT_CONTRACT_VERSION = "VOC_RIASEC_TEXT_X_V1"
+PRIMARY_EXPERIMENT_CONTRACT_VERSION = "VOC_RIASEC_TEXT_X_V2"
 PRIMARY_EXPERIMENT_PREDICTORS: tuple[str, ...] = ("texto_combinado",)
 PRIMARY_EXPERIMENT_METADATA: tuple[str, ...] = (
     "record_id",
@@ -66,6 +66,8 @@ PRIMARY_EXPERIMENT_DERIVED_TARGETS: tuple[str, ...] = (
     "profile_3",
     "holland_code",
     "tie_top1",
+    "holland_code_resolved",
+    "tie_break_level",
 )
 
 # Variables cuya información puede revelar directamente la decisión profesional
@@ -145,6 +147,8 @@ def _riasec_targets(session: AssessmentSession) -> dict[str, Any]:
         "profile_3": result.profile_3,
         "holland_code": result.holland_code,
         "tie_top1": result.tie_top1,
+        "holland_code_resolved": result.holland_code_resolved,
+        "tie_break_level": result.tie_break_level,
     }
 
 
