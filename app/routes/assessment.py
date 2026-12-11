@@ -40,6 +40,8 @@ from app.services.assessment_service import (
     get_open_response_values,
     get_progress,
     get_questions,
+    next_step,
+    open_questions_locked,
     register_interest_response,
     register_onet_response,
     replace_activity_selections,
@@ -93,6 +95,20 @@ OPEN_PROMPTS = {
         "que realmente disfrutas. ¿Qué te gustaría estar haciendo?"
     ),
 }
+
+
+STEP_ENDPOINTS = {
+    "open_questions": "assessment.open_questions_page",
+    "onet": "assessment.assessment_page",
+    "interests": "assessment.interests_page",
+    "completed": "results.result_page",
+}
+
+
+def next_step_url(session_id: uuid.UUID) -> str:
+    """URL de la siguiente etapa pendiente según el orden metodológico V2."""
+
+    return url_for(STEP_ENDPOINTS[next_step(session_id)], session_id=session_id)
 
 
 def _status_code(error: Exception) -> int:
@@ -151,6 +167,15 @@ def assessment_page(session_id: uuid.UUID):
         if assessment.status == "completed":
             return redirect(
                 url_for("results.result_page", session_id=session_id)
+            )
+
+        if next_step(session_id) == "open_questions":
+            flash(
+                "Antes del cuestionario, responde las preguntas abiertas.",
+                "warning",
+            )
+            return redirect(
+                url_for("assessment.open_questions_page", session_id=session_id)
             )
 
         questions = get_questions(session_id)
@@ -311,6 +336,9 @@ def interests_page(session_id: uuid.UUID):
                 url_for("results.result_page", session_id=session_id)
             )
 
+        if next_step(session_id) != "interests":
+            return redirect(next_step_url(session_id))
+
         catalogs = get_public_catalogs()
         saved_state = get_interest_form_state(session_id)
     except AssessmentServiceError as exc:
@@ -353,19 +381,11 @@ def interests_page(session_id: uuid.UUID):
                 other_text=request.form.get("activity_other"),
             )
 
-            update_assessment_state(
-                session_id=session_id,
-                stage="open_questions",
-                current_item_index=60,
-            )
-
+            finalize_assessment(session_id)
             return redirect(
-                url_for(
-                    "assessment.open_questions_page",
-                    session_id=session_id,
-                )
+                url_for("results.result_page", session_id=session_id)
             )
-        except (ValueError, AssessmentServiceError) as exc:
+        except (ValueError, AssessmentServiceError, RiasecScoringError) as exc:
             state = {
                 "interest_values": {
                     item["code"]: request.form.get(item["code"])
@@ -380,7 +400,7 @@ def interests_page(session_id: uuid.UUID):
                 template_name="interests.html",
                 error=(
                     exc
-                    if isinstance(exc, AssessmentServiceError)
+                    if isinstance(exc, (AssessmentServiceError, RiasecScoringError))
                     else AssessmentValidationError(
                         "Las respuestas de gustos deben estar entre 1 y 5."
                     )
@@ -403,7 +423,7 @@ def interests_page(session_id: uuid.UUID):
     methods=["GET", "POST"],
 )
 def open_questions_page(session_id: uuid.UUID):
-    """Recoge T01-T03 y finaliza la evaluación."""
+    """Recoge T01-T03 ANTES de los 60 ítems O*NET (orden metodológico V2)."""
 
     try:
         assessment = get_assessment(session_id)
@@ -411,6 +431,8 @@ def open_questions_page(session_id: uuid.UUID):
             return redirect(
                 url_for("results.result_page", session_id=session_id)
             )
+        if open_questions_locked(session_id):
+            return redirect(next_step_url(session_id))
         saved_values = get_open_response_values(session_id)
     except AssessmentServiceError as exc:
         return _service_error_template(
@@ -446,14 +468,15 @@ def open_questions_page(session_id: uuid.UUID):
                     response_text=values["T03"],
                 )
 
-            finalize_assessment(session_id)
-            return redirect(
-                url_for("results.result_page", session_id=session_id)
+            update_assessment_state(
+                session_id=session_id,
+                stage="onet",
+                current_item_index=1,
             )
-        except (
-            AssessmentServiceError,
-            RiasecScoringError,
-        ) as exc:
+            return redirect(
+                url_for("assessment.assessment_page", session_id=session_id)
+            )
+        except AssessmentServiceError as exc:
             return _service_error_template(
                 template_name="open_questions.html",
                 error=exc,
@@ -463,13 +486,13 @@ def open_questions_page(session_id: uuid.UUID):
             )
         except Exception:
             current_app.logger.exception(
-                "No fue posible finalizar la evaluación desde el flujo web."
+                "No fue posible guardar las preguntas abiertas."
             )
             return (
                 render_template(
                     "open_questions.html",
                     error=(
-                        "No fue posible finalizar la evaluación. Intenta de "
+                        "No fue posible guardar tus respuestas. Intenta de "
                         "nuevo o revisa los registros del servidor."
                     ),
                     assessment=assessment,

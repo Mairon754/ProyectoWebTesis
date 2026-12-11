@@ -88,7 +88,7 @@ No debe iniciarse recolección definitiva hasta cumplir simultáneamente:
 
 El contrato principal actual es:
 
-`VOC_RIASEC_TEXT_X_V1`
+`VOC_RIASEC_TEXT_X_V2`
 
 La X principal del experimento comparativo es `texto_combinado`. Los seis scores RIASEC constituyen la referencia Y primaria.
 
