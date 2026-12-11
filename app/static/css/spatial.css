@@ -503,3 +503,17 @@ input[type="date"] {
     line-height: 1.05;
     overflow-wrap: anywhere;
 }
+
+/* Leyendas dentro del panel de vidrio (no sobre el borde). */
+.interest-fieldset > legend,
+fieldset.selection-section > legend {
+    float: left;
+    width: 100%;
+    margin-bottom: 0.7rem;
+    padding: 0;
+}
+
+.interest-fieldset > legend + *,
+fieldset.selection-section > legend + * {
+    clear: both;
+}

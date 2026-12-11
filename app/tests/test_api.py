@@ -87,6 +87,23 @@ def test_response_and_autosave_endpoints(client, db_context, demographics):
                 "response_text": "Me interesa aprender tecnología y crear proyectos.",
             },
         )
+    for index in range(1, 13):
+        client.post(
+            "/api/assessment/interest-response",
+            json={
+                "session_id": session_id,
+                "item_code": f"G{index:02d}",
+                "response_value": 4,
+            },
+        )
+    client.post(
+        "/api/assessment/subjects",
+        json={"session_id": session_id, "subject_codes": ["matematicas"]},
+    )
+    client.post(
+        "/api/assessment/activities",
+        json={"session_id": session_id, "activity_codes": ["deportes"]},
+    )
     question = client.get(
         f"/api/assessment/questions?session_id={session_id}"
     ).get_json()["data"]["questions"][0]

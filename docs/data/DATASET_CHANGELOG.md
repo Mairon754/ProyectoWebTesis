@@ -4,6 +4,10 @@
 
 Todavía no existe un release definitivo v1.0 de datos reales. La infraestructura de versionado y congelación se implementó en la Fase 5.
 
+## 2026-12-11 — orden de recolección V3 (mismo contrato V2)
+
+Los gustos G01–G12, materias y actividades se recogen ahora **después de T01–T03 y antes de los 60 ítems O*NET**, y se bloquean al responder el primer ítem. Flujo: consentimiento → demografía → T01–T03 → gustos/materias/actividades → 60 ítems O*NET → resultado. La evaluación se finaliza al responder el ítem 60. Objetivo: que ninguna respuesta complementaria quede influida por el instrumento que genera Y. Los datos recogidos con órdenes anteriores no deben mezclarse en un mismo release.
+
 ## 2026-12-10 — contrato VOC_RIASEC_TEXT_X_V2
 
 Cambios metodológicos respecto a V1:

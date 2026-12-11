@@ -40,6 +40,7 @@ from app.services.assessment_service import (
     get_open_response_values,
     get_progress,
     get_questions,
+    interests_locked,
     next_step,
     open_questions_locked,
     register_interest_response,
@@ -169,14 +170,14 @@ def assessment_page(session_id: uuid.UUID):
                 url_for("results.result_page", session_id=session_id)
             )
 
-        if next_step(session_id) == "open_questions":
+        pending = next_step(session_id)
+        if pending in {"open_questions", "interests"}:
             flash(
-                "Antes del cuestionario, responde las preguntas abiertas.",
+                "Antes del cuestionario, completa las preguntas abiertas y "
+                "tus gustos actuales.",
                 "warning",
             )
-            return redirect(
-                url_for("assessment.open_questions_page", session_id=session_id)
-            )
+            return redirect(next_step_url(session_id))
 
         questions = get_questions(session_id)
         answers = get_onet_response_values(session_id)
@@ -282,13 +283,10 @@ def answer_question(session_id: uuid.UUID):
             )
 
         if progress["onet_complete"]:
-            update_assessment_state(
-                session_id=session_id,
-                stage="interests",
-                current_item_index=60,
-            )
+            # Orden V3: el cuestionario O*NET es la última etapa.
+            finalize_assessment(session_id)
             return redirect(
-                url_for("assessment.interests_page", session_id=session_id)
+                url_for("results.result_page", session_id=session_id)
             )
 
         missing_index = _first_missing_question(questions, answers)
@@ -318,7 +316,7 @@ def answer_question(session_id: uuid.UUID):
         return redirect(
             url_for("assessment.assessment_page", session_id=session_id)
         )
-    except AssessmentServiceError as exc:
+    except (AssessmentServiceError, RiasecScoringError) as exc:
         flash(str(exc), "error")
         return redirect(
             url_for("assessment.assessment_page", session_id=session_id)
@@ -327,7 +325,7 @@ def answer_question(session_id: uuid.UUID):
 
 @assessment_bp.route("/<uuid:session_id>/interests", methods=["GET", "POST"])
 def interests_page(session_id: uuid.UUID):
-    """Recoge G01-G12, materias favoritas y actividades actuales."""
+    """Recoge G01-G12, materias y actividades ANTES de los 60 ítems O*NET."""
 
     try:
         assessment = get_assessment(session_id)
@@ -336,7 +334,9 @@ def interests_page(session_id: uuid.UUID):
                 url_for("results.result_page", session_id=session_id)
             )
 
-        if next_step(session_id) != "interests":
+        if next_step(session_id) == "open_questions" or interests_locked(
+            session_id
+        ):
             return redirect(next_step_url(session_id))
 
         catalogs = get_public_catalogs()
@@ -381,9 +381,13 @@ def interests_page(session_id: uuid.UUID):
                 other_text=request.form.get("activity_other"),
             )
 
-            finalize_assessment(session_id)
+            update_assessment_state(
+                session_id=session_id,
+                stage="onet",
+                current_item_index=1,
+            )
             return redirect(
-                url_for("results.result_page", session_id=session_id)
+                url_for("assessment.assessment_page", session_id=session_id)
             )
         except (ValueError, AssessmentServiceError, RiasecScoringError) as exc:
             state = {
@@ -423,7 +427,7 @@ def interests_page(session_id: uuid.UUID):
     methods=["GET", "POST"],
 )
 def open_questions_page(session_id: uuid.UUID):
-    """Recoge T01-T03 ANTES de los 60 ítems O*NET (orden metodológico V2)."""
+    """Recoge T01-T03 ANTES de los gustos y de los 60 ítems O*NET (orden V3)."""
 
     try:
         assessment = get_assessment(session_id)
@@ -470,11 +474,11 @@ def open_questions_page(session_id: uuid.UUID):
 
             update_assessment_state(
                 session_id=session_id,
-                stage="onet",
+                stage="interests",
                 current_item_index=1,
             )
             return redirect(
-                url_for("assessment.assessment_page", session_id=session_id)
+                url_for("assessment.interests_page", session_id=session_id)
             )
         except AssessmentServiceError as exc:
             return _service_error_template(

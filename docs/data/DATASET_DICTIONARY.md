@@ -22,7 +22,7 @@
 
 ## Regla de uso
 
-T01–T03 se recogen antes de los 60 ítems O*NET y quedan bloqueadas al iniciar el cuestionario.
+T01–T03 y luego G01–G12, materias y actividades se recogen antes de los 60 ítems O*NET y quedan bloqueados al iniciar el cuestionario (orden V3).
 
 Para el experimento comparativo principal, ninguna columna diferente de `texto_combinado` se considera predictor X bajo este contrato. En particular, `record_id`, `collection_phase`, el `participant_code` operativo, las respuestas IP01–IP60 y cualquier variable target quedan excluidas de X.
 

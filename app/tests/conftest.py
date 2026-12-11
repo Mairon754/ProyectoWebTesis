@@ -138,6 +138,7 @@ def assessment_builder(
         finalize: bool = False,
         onet_raw: int = 4,
         with_texts: bool = False,
+        with_interests: bool = False,
     ):
         assessment = create_assessment(
             demographics=demographics,
@@ -149,8 +150,8 @@ def assessment_builder(
             collection_method="institutional",
         )
 
-        # Orden metodológico V2: T01-T02 se guardan antes de los ítems O*NET.
-        if fill or with_texts:
+        # Orden metodológico V3: T01-T02 -> gustos -> ítems O*NET.
+        if fill or with_texts or with_interests:
             save_open_response(
                 session_id=assessment.id,
                 prompt_code="T01",
@@ -168,17 +169,7 @@ def assessment_builder(
                 ),
             )
 
-        if fill:
-            questions = get_questions(assessment.id)
-            for index, question in enumerate(questions, start=1):
-                register_onet_response(
-                    session_id=assessment.id,
-                    item_id=question["id"],
-                    response_raw=onet_raw,
-                    response_time_ms=1000 + index,
-                    tts_used=index == 1,
-                )
-
+        if fill or with_interests:
             for index in range(1, 13):
                 register_interest_response(
                     session_id=assessment.id,
@@ -194,6 +185,18 @@ def assessment_builder(
                 session_id=assessment.id,
                 activity_codes=["programacion_tecnologia"],
             )
+
+        # Orden V3: los 60 ítems O*NET son la última etapa.
+        if fill:
+            questions = get_questions(assessment.id)
+            for index, question in enumerate(questions, start=1):
+                register_onet_response(
+                    session_id=assessment.id,
+                    item_id=question["id"],
+                    response_raw=onet_raw,
+                    response_time_ms=1000 + index,
+                    tts_used=index == 1,
+                )
 
         if finalize:
             if not fill:

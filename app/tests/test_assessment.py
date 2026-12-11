@@ -31,7 +31,7 @@ def test_create_assessment_starts_anonymous_session(assessment_builder):
 
 
 def test_response_upsert_updates_changed_count_and_progress(assessment_builder):
-    assessment = assessment_builder(with_texts=True)
+    assessment = assessment_builder(with_interests=True)
     question = get_questions(assessment.id)[0]
 
     first = register_onet_response(
@@ -446,18 +446,30 @@ def test_onet_requires_open_questions_first(assessment_builder):
         )
 
 
-def test_open_questions_lock_once_onet_starts(assessment_builder):
-    """El texto libre no puede editarse después de ver los ítems."""
+def test_open_questions_and_interests_lock_once_onet_starts(assessment_builder):
+    """Texto libre y gustos no pueden editarse después de ver los ítems."""
 
     from app.services.assessment_service import (
+        interests_locked,
         next_step,
         open_questions_locked,
+        register_interest_response,
         save_open_response,
     )
 
-    assessment = assessment_builder(with_texts=True)
+    texts_only = assessment_builder(with_texts=True)
+    assert next_step(texts_only.id) == "interests"
+    with pytest.raises(AssessmentConflictError):
+        register_onet_response(
+            session_id=texts_only.id,
+            item_id=get_questions(texts_only.id)[0]["id"],
+            response_raw=4,
+        )
+
+    assessment = assessment_builder(with_interests=True)
     assert next_step(assessment.id) == "onet"
     assert open_questions_locked(assessment.id) is False
+    assert interests_locked(assessment.id) is False
 
     question = get_questions(assessment.id)[0]
     register_onet_response(
@@ -467,11 +479,18 @@ def test_open_questions_lock_once_onet_starts(assessment_builder):
     )
 
     assert open_questions_locked(assessment.id) is True
+    assert interests_locked(assessment.id) is True
     with pytest.raises(AssessmentConflictError):
         save_open_response(
             session_id=assessment.id,
             prompt_code="T01",
             response_text="Texto modificado después de ver los ítems.",
+        )
+    with pytest.raises(AssessmentConflictError):
+        register_interest_response(
+            session_id=assessment.id,
+            item_code="G01",
+            response_value=1,
         )
 
 
@@ -486,8 +505,8 @@ def test_finalize_persists_resolved_holland_code(assessment_builder):
     assert result.tie_break_level == 3
 
 
-def test_web_flow_collects_open_text_before_onet(client, assessment_builder):
-    """Recorrido web V2: abiertas -> 60 ítems; las abiertas quedan cerradas."""
+def test_web_flow_order_text_then_interests_then_onet(client, assessment_builder):
+    """Recorrido web V3: abiertas -> gustos -> 60 ítems -> resultado."""
 
     assessment = assessment_builder()
     with client.session_transaction() as flask_session:
@@ -508,14 +527,46 @@ def test_web_flow_collects_open_text_before_onet(client, assessment_builder):
         },
     )
     assert saved.status_code == 302
-    assert saved.headers["Location"].endswith(f"/assessment/{assessment.id}")
-
-    question = get_questions(assessment.id)[0]
-    register_onet_response(
-        session_id=assessment.id,
-        item_id=question["id"],
-        response_raw=4,
+    assert saved.headers["Location"].endswith(
+        f"/assessment/{assessment.id}/interests"
     )
-    reopened = client.get(f"/assessment/{assessment.id}/open-questions")
-    assert reopened.status_code == 302
-    assert "/open-questions" not in reopened.headers["Location"]
+
+    still_blocked = client.get(f"/assessment/{assessment.id}")
+    assert still_blocked.headers["Location"].endswith(
+        f"/assessment/{assessment.id}/interests"
+    )
+
+    interests = client.post(
+        f"/assessment/{assessment.id}/interests",
+        data={
+            **{f"G{index:02d}": "3" for index in range(1, 13)},
+            "subject_codes": ["matematicas"],
+            "activity_codes": ["deportes"],
+        },
+    )
+    assert interests.status_code == 302
+    assert interests.headers["Location"].endswith(f"/assessment/{assessment.id}")
+
+    questions = get_questions(assessment.id)
+    for question in questions[:-1]:
+        register_onet_response(
+            session_id=assessment.id,
+            item_id=question["id"],
+            response_raw=4,
+        )
+
+    for page in ("open-questions", "interests"):
+        reopened = client.get(f"/assessment/{assessment.id}/{page}")
+        assert reopened.status_code == 302
+        assert f"/{page}" not in reopened.headers["Location"]
+
+    last = client.post(
+        f"/assessment/{assessment.id}/answer",
+        data={
+            "question_index": "60",
+            "item_id": str(questions[-1]["id"]),
+            "response_raw": "5",
+        },
+    )
+    assert last.status_code == 302
+    assert f"/results/{assessment.id}" in last.headers["Location"]

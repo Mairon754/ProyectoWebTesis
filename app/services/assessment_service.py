@@ -511,10 +511,41 @@ def open_questions_locked(session_id: uuid.UUID | str) -> bool:
     )
 
 
-def next_step(session_id: uuid.UUID | str) -> str:
-    """Devuelve la siguiente etapa pendiente del flujo V2.
+def _interests_complete(assessment: AssessmentSession) -> bool:
+    """G01-G12 respondidas y al menos una materia y una actividad."""
 
-    Orden: open_questions -> onet -> interests -> completed.
+    interests = db.session.execute(
+        select(func.count(InterestResponse.id)).where(
+            InterestResponse.session_id == assessment.id
+        )
+    ).scalar_one()
+    subjects = db.session.execute(
+        select(func.count()).select_from(SessionSubject).where(
+            SessionSubject.session_id == assessment.id
+        )
+    ).scalar_one()
+    activities = db.session.execute(
+        select(func.count()).select_from(SessionActivity).where(
+            SessionActivity.session_id == assessment.id
+        )
+    ).scalar_one()
+    return int(interests) == 12 and int(subjects) >= 1 and int(activities) >= 1
+
+
+def interests_locked(session_id: uuid.UUID | str) -> bool:
+    """Gustos, materias y actividades se congelan al iniciar los 60 ítems.
+
+    Orden metodológico V3: igual que el texto libre, se recogen ANTES del
+    instrumento O*NET para que sus ítems no influyan en las respuestas.
+    """
+
+    return open_questions_locked(session_id)
+
+
+def next_step(session_id: uuid.UUID | str) -> str:
+    """Devuelve la siguiente etapa pendiente del flujo V3.
+
+    Orden: open_questions -> interests -> onet -> completed.
     """
 
     assessment = get_assessment(session_id)
@@ -522,14 +553,9 @@ def next_step(session_id: uuid.UUID | str) -> str:
         return "completed"
     if not REQUIRED_OPEN_PROMPTS <= _saved_open_codes(assessment):
         return "open_questions"
-    answered = db.session.execute(
-        select(func.count(ONetResponse.id)).where(
-            ONetResponse.session_id == assessment.id
-        )
-    ).scalar_one()
-    if int(answered) < EXPECTED_TOTAL_ITEMS:
-        return "onet"
-    return "interests"
+    if not _onet_started(assessment) and not _interests_complete(assessment):
+        return "interests"
+    return "onet"
 
 
 def register_onet_response(
@@ -553,6 +579,11 @@ def register_onet_response(
         raise AssessmentConflictError(
             "Primero deben responderse las preguntas abiertas "
             f"({', '.join(sorted(missing_texts))}) antes del cuestionario."
+        )
+    if not _interests_complete(assessment):
+        raise AssessmentConflictError(
+            "Primero deben responderse los gustos, materias y actividades "
+            "antes del cuestionario."
         )
 
     if isinstance(response_raw, bool) or not isinstance(response_raw, int):
@@ -683,6 +714,11 @@ def register_interest_response(
     assessment = get_assessment(session_id)
     if assessment.status in {"completed", "abandoned"}:
         raise AssessmentConflictError("La evaluación ya está cerrada.")
+    if _onet_started(assessment):
+        raise AssessmentConflictError(
+            "Los gustos, materias y actividades ya no se pueden modificar "
+            "porque el cuestionario de 60 preguntas ya comenzó."
+        )
     if isinstance(response_value, bool) or not isinstance(response_value, int):
         raise AssessmentValidationError("La respuesta G debe ser entera 1-5.")
     if not 1 <= response_value <= 5:
@@ -739,6 +775,11 @@ def replace_subject_selections(
     assessment = get_assessment(session_id)
     if assessment.status in {"completed", "abandoned"}:
         raise AssessmentConflictError("La evaluación ya está cerrada.")
+    if _onet_started(assessment):
+        raise AssessmentConflictError(
+            "Los gustos, materias y actividades ya no se pueden modificar "
+            "porque el cuestionario de 60 preguntas ya comenzó."
+        )
 
     codes = [str(code).strip().lower() for code in subject_codes if str(code).strip()]
     unique_codes = list(dict.fromkeys(codes))
@@ -805,6 +846,11 @@ def replace_activity_selections(
     assessment = get_assessment(session_id)
     if assessment.status in {"completed", "abandoned"}:
         raise AssessmentConflictError("La evaluación ya está cerrada.")
+    if _onet_started(assessment):
+        raise AssessmentConflictError(
+            "Los gustos, materias y actividades ya no se pueden modificar "
+            "porque el cuestionario de 60 preguntas ya comenzó."
+        )
 
     codes = [str(code).strip().lower() for code in activity_codes if str(code).strip()]
     unique_codes = list(dict.fromkeys(codes))

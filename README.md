@@ -29,7 +29,7 @@ con:
 - X primaria: `texto_combinado`;
 - Y primaria: seis puntajes RIASEC;
 - targets derivados: perfiles ordenados, código Holland estricto, empate superior y código Holland con desempate (`holland_code_resolved`, `tie_break_level`);
-- orden de recolección: T01–T03 antes de los 60 ítems O*NET (ver `docs/data/DATASET_CHANGELOG.md`).
+- orden de recolección: T01–T03 → gustos/materias/actividades → 60 ítems O*NET (ver `docs/data/DATASET_CHANGELOG.md`).
 
 ## Requisitos
 
