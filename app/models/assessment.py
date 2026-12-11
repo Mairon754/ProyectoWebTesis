@@ -116,6 +116,11 @@ class AssessmentSession(db.Model):
         nullable=False,
         default="unknown",
     )
+    collection_phase = db.Column(
+        db.String(10),
+        nullable=False,
+        default="pilot",
+    )
     created_at = db.Column(
         db.DateTime(timezone=True),
         nullable=False,
@@ -184,6 +189,13 @@ class AssessmentSession(db.Model):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    automatic_quality_checks = db.relationship(
+        "AutomaticQualityCheck",
+        back_populates="assessment_session",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="AutomaticQualityCheck.created_at",
+    )
 
     __table_args__ = (
         db.CheckConstraint(
@@ -230,6 +242,10 @@ class AssessmentSession(db.Model):
         db.CheckConstraint(
             "device_type IN ('mobile', 'tablet', 'desktop', 'unknown')",
             name="ck_assessment_sessions_device_type",
+        ),
+        db.CheckConstraint(
+            "collection_phase IN ('pilot', 'final')",
+            name="ck_assessment_sessions_collection_phase",
         ),
         db.Index("ix_assessment_sessions_status", "status"),
         db.Index(

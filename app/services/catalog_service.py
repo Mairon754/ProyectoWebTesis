@@ -28,6 +28,13 @@ from app.models import (
     RiasecDimension,
     Subject,
 )
+from app.services.riasec_protocol import (
+    INSTRUMENT_VERIFICATION_UNVERIFIED,
+    OFFICIAL_SOURCE_MANIFEST_SHA256,
+    SCORING_SPEC_SHA256,
+    SOURCE_VERIFICATION_STATUS,
+    instrument_content_sha256,
+)
 
 INSTRUMENT_CODE = "ONET_IP_SHORT_FORM"
 INSTRUMENT_VERSION_CODE = "IP_ES_60_V1"
@@ -268,7 +275,7 @@ def _seed_instrument(summary: dict[str, int]) -> InstrumentVersion:
             source_url=(
                 "https://services.onetcenter.org/reference/mpp/ip/ip_questions"
             ),
-            license_name="O*NET Career Exploration Tools Content License",
+            license_name="O*NET Tools Developer License",
             license_url="https://www.onetcenter.org/license_tools.html",
         )
         db.session.add(instrument)
@@ -285,12 +292,31 @@ def _seed_instrument(summary: dict[str, int]) -> InstrumentVersion:
             actual=instrument.source_name,
             expected="O*NET Web Services",
         )
+        if instrument.license_name in {
+            None,
+            "O*NET Career Exploration Tools Content License",
+        }:
+            instrument.license_name = "O*NET Tools Developer License"
+            instrument.license_url = "https://www.onetcenter.org/license_tools.html"
+        else:
+            _assert_equal(
+                label="Instrument.license_name",
+                actual=instrument.license_name,
+                expected="O*NET Tools Developer License",
+            )
 
     version = db.session.execute(
         select(InstrumentVersion).where(
             InstrumentVersion.code == INSTRUMENT_VERSION_CODE
         )
     ).scalar_one_or_none()
+
+    local_content_hash = instrument_content_sha256(ONET_ITEMS)
+    if local_content_hash != OFFICIAL_SOURCE_MANIFEST_SHA256:
+        raise CatalogSeedError(
+            "El manifiesto local del instrumento no coincide con la versión "
+            "oficial O*NET previamente verificada."
+        )
 
     if version is None:
         version = InstrumentVersion(
@@ -299,6 +325,10 @@ def _seed_instrument(summary: dict[str, int]) -> InstrumentVersion:
             language="es",
             total_items=60,
             retrieval_date=date(2026, 9, 8),
+            source_hash_sha256=OFFICIAL_SOURCE_MANIFEST_SHA256,
+            local_content_hash_sha256=local_content_hash,
+            scoring_spec_sha256=SCORING_SPEC_SHA256,
+            verification_status=INSTRUMENT_VERIFICATION_UNVERIFIED,
         )
         db.session.add(version)
         db.session.flush()
@@ -319,6 +349,32 @@ def _seed_instrument(summary: dict[str, int]) -> InstrumentVersion:
             actual=version.total_items,
             expected=60,
         )
+        if version.source_hash_sha256 is None:
+            version.source_hash_sha256 = OFFICIAL_SOURCE_MANIFEST_SHA256
+        else:
+            _assert_equal(
+                label="InstrumentVersion.source_hash_sha256",
+                actual=version.source_hash_sha256,
+                expected=OFFICIAL_SOURCE_MANIFEST_SHA256,
+            )
+
+        if version.local_content_hash_sha256 is None:
+            version.local_content_hash_sha256 = local_content_hash
+        else:
+            _assert_equal(
+                label="InstrumentVersion.local_content_hash_sha256",
+                actual=version.local_content_hash_sha256,
+                expected=local_content_hash,
+            )
+
+        if version.scoring_spec_sha256 is None:
+            version.scoring_spec_sha256 = SCORING_SPEC_SHA256
+        else:
+            _assert_equal(
+                label="InstrumentVersion.scoring_spec_sha256",
+                actual=version.scoring_spec_sha256,
+                expected=SCORING_SPEC_SHA256,
+            )
 
     return version
 
@@ -541,10 +597,40 @@ def get_catalog_status() -> dict[str, Any]:
         "activities": len(ACTIVITIES),
     }
 
+    version = db.session.execute(
+        select(InstrumentVersion).where(
+            InstrumentVersion.code == INSTRUMENT_VERSION_CODE
+        )
+    ).scalar_one_or_none()
+
     return {
         "ready": all(counts[key] >= expected[key] for key in expected),
         "counts": counts,
         "expected_minimum": expected,
+        "instrument_verification_status": (
+            version.verification_status if version is not None else None
+        ),
+        "source_verification_status": (
+            SOURCE_VERIFICATION_STATUS
+            if (
+                version is not None
+                and version.source_hash_sha256 == OFFICIAL_SOURCE_MANIFEST_SHA256
+                and version.local_content_hash_sha256
+                == OFFICIAL_SOURCE_MANIFEST_SHA256
+            )
+            else "pending_database_sync"
+            if version is not None
+            else None
+        ),
+        "instrument_source_hash_sha256": (
+            version.source_hash_sha256 if version is not None else None
+        ),
+        "instrument_local_content_hash_sha256": (
+            version.local_content_hash_sha256 if version is not None else None
+        ),
+        "scoring_spec_sha256": (
+            version.scoring_spec_sha256 if version is not None else None
+        ),
     }
 
 

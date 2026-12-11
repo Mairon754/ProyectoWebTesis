@@ -111,11 +111,11 @@
     <div class="form-actions section-block">
         <a
             class="button button--secondary"
-            href="{{ url_for('assessment.assessment_page', session_id=assessment.id, q=60) }}"
+            href="{{ url_for('assessment.open_questions_page', session_id=assessment.id) }}"
         >
-            Volver a O*NET
+            Volver a tus respuestas
         </a>
-        <button type="submit">Continuar</button>
+        <button type="submit">Guardar y continuar al cuestionario</button>
     </div>
 </form>
 {% else %}

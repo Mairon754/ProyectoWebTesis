@@ -55,6 +55,7 @@ def app():
                 "username": "investigador",
                 "display_name": "Investigador de prueba",
                 "password_hash": generate_password_hash("ClavePrueba123!"),
+                "role": "data_manager",
             }
         ]
     )
@@ -76,13 +77,17 @@ def db_context(app):
     """Contexto limpio preservando catálogos sembrados."""
 
     from app.extensions import db
-    from app.models import Participant
+    from app.models import DatasetRelease, ExperimentRun, Participant
 
     with app.app_context():
+        db.session.execute(delete(ExperimentRun))
+        db.session.execute(delete(DatasetRelease))
         db.session.execute(delete(Participant))
         db.session.commit()
         yield
         db.session.rollback()
+        db.session.execute(delete(ExperimentRun))
+        db.session.execute(delete(DatasetRelease))
         db.session.execute(delete(Participant))
         db.session.commit()
         db.session.remove()
@@ -98,7 +103,7 @@ def demographics() -> dict[str, Any]:
     return {
         "age": 17,
         "grade": 11,
-        "institution_code": "INST_TEST",
+        "institution_code": "IE_ITIN",
         "municipality": "Tumaco",
         "zone": "urbana",
         "gender_self_reported": "prefiero_no_responder",
@@ -132,40 +137,21 @@ def assessment_builder(
         fill: bool = False,
         finalize: bool = False,
         onet_raw: int = 4,
+        with_texts: bool = False,
+        with_interests: bool = False,
     ):
         assessment = create_assessment(
             demographics=demographics,
             consent_version=CURRENT_CONSENT_VERSION,
             consent_accepted=True,
             assent_accepted=True,
+            guardian_consent_required=True,
+            guardian_consent_reference="GUARD-TEST-001",
+            collection_method="institutional",
         )
 
-        if fill:
-            questions = get_questions(assessment.id)
-            for index, question in enumerate(questions, start=1):
-                register_onet_response(
-                    session_id=assessment.id,
-                    item_id=question["id"],
-                    response_raw=onet_raw,
-                    response_time_ms=1000 + index,
-                    tts_used=index == 1,
-                )
-
-            for index in range(1, 13):
-                register_interest_response(
-                    session_id=assessment.id,
-                    item_code=f"G{index:02d}",
-                    response_value=4,
-                )
-
-            replace_subject_selections(
-                session_id=assessment.id,
-                subject_codes=["matematicas", "tecnologia_informatica"],
-            )
-            replace_activity_selections(
-                session_id=assessment.id,
-                activity_codes=["programacion_tecnologia"],
-            )
+        # Orden metodológico V3: T01-T02 -> gustos -> ítems O*NET.
+        if fill or with_texts or with_interests:
             save_open_response(
                 session_id=assessment.id,
                 prompt_code="T01",
@@ -182,6 +168,35 @@ def assessment_builder(
                     "investigar, organizar información y construir una solución."
                 ),
             )
+
+        if fill or with_interests:
+            for index in range(1, 13):
+                register_interest_response(
+                    session_id=assessment.id,
+                    item_code=f"G{index:02d}",
+                    response_value=4,
+                )
+
+            replace_subject_selections(
+                session_id=assessment.id,
+                subject_codes=["matematicas", "tecnologia_informatica"],
+            )
+            replace_activity_selections(
+                session_id=assessment.id,
+                activity_codes=["programacion_tecnologia"],
+            )
+
+        # Orden V3: los 60 ítems O*NET son la última etapa.
+        if fill:
+            questions = get_questions(assessment.id)
+            for index, question in enumerate(questions, start=1):
+                register_onet_response(
+                    session_id=assessment.id,
+                    item_id=question["id"],
+                    response_raw=onet_raw,
+                    response_time_ms=1000 + index,
+                    tts_used=index == 1,
+                )
 
         if finalize:
             if not fill:

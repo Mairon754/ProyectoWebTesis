@@ -9,12 +9,14 @@ Aquí se validan reglas del dominio que no pertenecen a los modelos ni al HTML.
 
 from __future__ import annotations
 
+import re
 import secrets
 import uuid
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 from typing import Any
 
+from flask import current_app
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
@@ -39,6 +41,9 @@ from app.services.riasec_service import (
     RiasecScoringError,
     calculate_session_result,
 )
+from app.services.institution_catalog import INSTITUTION_NAMES
+from app.services.quality_service import run_automatic_quality_check
+from app.services.riasec_protocol import INSTRUMENT_VERIFICATION_VERIFIED
 
 DEFAULT_INSTRUMENT_VERSION = "IP_ES_60_V1"
 CURRENT_CONSENT_VERSION = "CONS_V2_LEGAL_2026"
@@ -187,8 +192,17 @@ def _get_instrument_version(code: str) -> InstrumentVersion:
     return version
 
 
-def _validate_demographics(data: Mapping[str, Any]) -> dict[str, Any]:
-    """Valida y normaliza la información demográfica de una sesión."""
+def _validate_demographics(
+    data: Mapping[str, Any],
+    *,
+    collection_phase: str,
+    authorized_institution_codes: set[str],
+) -> dict[str, Any]:
+    """Valida y normaliza la información demográfica de una sesión.
+
+    En la recolección final se aplican los criterios aprobados para la muestra:
+    grado 11, San Andrés de Tumaco e institución previamente autorizada.
+    """
 
     try:
         age = int(data["age"])
@@ -205,6 +219,31 @@ def _validate_demographics(data: Mapping[str, Any]) -> dict[str, Any]:
 
     institution_code = _clean_text(data.get("institution_code"), required=True)
     municipality = _clean_text(data.get("municipality"), required=True)
+    assert institution_code is not None
+    assert municipality is not None
+    institution_code = institution_code.upper()
+
+    if institution_code not in INSTITUTION_NAMES:
+        raise AssessmentValidationError(
+            "Selecciona una institución educativa de la lista."
+        )
+
+    if collection_phase == "final":
+        if grade != 11:
+            raise AssessmentValidationError(
+                "La recolección final está restringida a estudiantes de grado 11."
+            )
+        if municipality.strip().casefold() not in {
+            "san andrés de tumaco".casefold(),
+            "tumaco".casefold(),
+        }:
+            raise AssessmentValidationError(
+                "La recolección final está restringida a San Andrés de Tumaco."
+            )
+        if institution_code not in authorized_institution_codes:
+            raise AssessmentValidationError(
+                "La institución no está autorizada para la recolección final."
+            )
 
     zone = _clean_text(data.get("zone"), required=True)
     assert zone is not None
@@ -275,30 +314,82 @@ def create_assessment(
             "vigente de la plataforma."
         )
 
-    if assent_accepted is False:
-        raise AssessmentValidationError(
-            "No se puede iniciar una evaluación si el estudiante no acepta participar."
-        )
-
-    if guardian_consent_required and assent_accepted is not True:
-        raise AssessmentValidationError(
-            "Cuando se requiere consentimiento del acudiente, también se requiere "
-            "el asentimiento del estudiante."
-        )
-
-    if guardian_consent_required and not guardian_consent_reference:
-        raise AssessmentValidationError(
-            "Se requiere una referencia del consentimiento del acudiente."
-        )
-
     if collection_method not in {"digital", "paper", "institutional"}:
         raise AssessmentValidationError("Método de consentimiento no válido.")
 
-    normalized_demographics = _validate_demographics(demographics)
+    collection_phase = str(
+        current_app.config.get("COLLECTION_PHASE", "pilot")
+    ).strip().lower()
+    if collection_phase not in {"pilot", "final"}:
+        raise AssessmentValidationError(
+            "La fase de recolección configurada no es válida."
+        )
+
+    authorized_institution_codes = {
+        str(code).strip().upper()
+        for code in current_app.config.get("AUTHORIZED_INSTITUTION_CODES", ())
+        if str(code).strip()
+    }
+
+    normalized_demographics = _validate_demographics(
+        demographics,
+        collection_phase=collection_phase,
+        authorized_institution_codes=authorized_institution_codes,
+    )
+
+    is_minor = normalized_demographics["age"] < 18
+    cleaned_guardian_reference = _clean_text(guardian_consent_reference)
+
+    if is_minor:
+        if guardian_consent_required is not True:
+            raise AssessmentValidationError(
+                "Los participantes menores de edad requieren consentimiento "
+                "previo del acudiente."
+            )
+        if assent_accepted is not True:
+            raise AssessmentValidationError(
+                "Los participantes menores de edad requieren asentimiento propio."
+            )
+        if not cleaned_guardian_reference:
+            raise AssessmentValidationError(
+                "Falta la referencia verificable del consentimiento del acudiente."
+            )
+        if not re.fullmatch(
+            r"[A-Za-z0-9_-]{6,100}",
+            cleaned_guardian_reference,
+        ):
+            raise AssessmentValidationError(
+                "La referencia del consentimiento del acudiente debe contener "
+                "solo letras, números, guion o guion bajo."
+            )
+    else:
+        if guardian_consent_required:
+            raise AssessmentValidationError(
+                "No debe marcarse consentimiento de acudiente para participantes "
+                "de 18 años o más."
+            )
+        if cleaned_guardian_reference:
+            raise AssessmentValidationError(
+                "Un participante adulto no debe registrar referencia de acudiente."
+            )
+        if assent_accepted not in {None, True}:
+            raise AssessmentValidationError(
+                "El consentimiento del participante adulto no es válido."
+            )
 
     try:
         participant = _get_or_create_participant(participant_code)
         instrument_version = _get_instrument_version(instrument_version_code)
+
+        if (
+            collection_phase == "final"
+            and instrument_version.verification_status
+            != INSTRUMENT_VERIFICATION_VERIFIED
+        ):
+            raise AssessmentConflictError(
+                "La recolección final está bloqueada porque la versión RIASEC "
+                "aún no cuenta con verificación científica documentada."
+            )
 
         consent = ConsentRecord(
             participant_id=participant.id,
@@ -306,7 +397,7 @@ def create_assessment(
             consent_accepted=True,
             assent_accepted=assent_accepted,
             guardian_consent_required=guardian_consent_required,
-            guardian_consent_reference=_clean_text(guardian_consent_reference),
+            guardian_consent_reference=cleaned_guardian_reference,
             collection_method=collection_method,
         )
         db.session.add(consent)
@@ -317,8 +408,9 @@ def create_assessment(
             consent_id=consent.id,
             instrument_version_id=instrument_version.id,
             status="in_progress",
-            current_stage="onet",
+            current_stage="open_questions",
             current_item_index=1,
+            collection_phase=collection_phase,
             **normalized_demographics,
         )
         db.session.add(assessment)
@@ -375,6 +467,97 @@ def get_questions(session_id: uuid.UUID | str) -> list[dict[str, Any]]:
     ]
 
 
+REQUIRED_OPEN_PROMPTS = frozenset({"T01", "T02"})
+
+
+def _saved_open_codes(assessment: AssessmentSession) -> set[str]:
+    return set(
+        db.session.execute(
+            select(OpenResponse.prompt_code).where(
+                OpenResponse.session_id == assessment.id
+            )
+        ).scalars().all()
+    )
+
+
+def _onet_started(assessment: AssessmentSession) -> bool:
+    answered = db.session.execute(
+        select(func.count(ONetResponse.id)).where(
+            ONetResponse.session_id == assessment.id
+        )
+    ).scalar_one()
+    return int(answered) > 0
+
+
+def open_questions_complete(session_id: uuid.UUID | str) -> bool:
+    """Indica si T01 y T02 ya fueron guardadas."""
+
+    assessment = get_assessment(session_id)
+    return REQUIRED_OPEN_PROMPTS <= _saved_open_codes(assessment)
+
+
+def open_questions_locked(session_id: uuid.UUID | str) -> bool:
+    """Las respuestas abiertas se congelan al iniciar los 60 ítems O*NET.
+
+    Orden metodológico V2: el texto libre (X) se recoge ANTES de mostrar los
+    ítems del instrumento, para que su contenido no influya en lo que el
+    estudiante escribe. Una vez respondido el primer ítem, T01-T03 ya no se
+    pueden editar.
+    """
+
+    assessment = get_assessment(session_id)
+    return assessment.status in {"completed", "abandoned"} or _onet_started(
+        assessment
+    )
+
+
+def _interests_complete(assessment: AssessmentSession) -> bool:
+    """G01-G12 respondidas y al menos una materia y una actividad."""
+
+    interests = db.session.execute(
+        select(func.count(InterestResponse.id)).where(
+            InterestResponse.session_id == assessment.id
+        )
+    ).scalar_one()
+    subjects = db.session.execute(
+        select(func.count()).select_from(SessionSubject).where(
+            SessionSubject.session_id == assessment.id
+        )
+    ).scalar_one()
+    activities = db.session.execute(
+        select(func.count()).select_from(SessionActivity).where(
+            SessionActivity.session_id == assessment.id
+        )
+    ).scalar_one()
+    return int(interests) == 12 and int(subjects) >= 1 and int(activities) >= 1
+
+
+def interests_locked(session_id: uuid.UUID | str) -> bool:
+    """Gustos, materias y actividades se congelan al iniciar los 60 ítems.
+
+    Orden metodológico V3: igual que el texto libre, se recogen ANTES del
+    instrumento O*NET para que sus ítems no influyan en las respuestas.
+    """
+
+    return open_questions_locked(session_id)
+
+
+def next_step(session_id: uuid.UUID | str) -> str:
+    """Devuelve la siguiente etapa pendiente del flujo V3.
+
+    Orden: open_questions -> interests -> onet -> completed.
+    """
+
+    assessment = get_assessment(session_id)
+    if assessment.status == "completed":
+        return "completed"
+    if not REQUIRED_OPEN_PROMPTS <= _saved_open_codes(assessment):
+        return "open_questions"
+    if not _onet_started(assessment) and not _interests_complete(assessment):
+        return "interests"
+    return "onet"
+
+
 def register_onet_response(
     *,
     session_id: uuid.UUID | str,
@@ -389,6 +572,18 @@ def register_onet_response(
     if assessment.status in {"completed", "abandoned"}:
         raise AssessmentConflictError(
             "No se pueden modificar respuestas de una evaluación finalizada."
+        )
+
+    missing_texts = REQUIRED_OPEN_PROMPTS - _saved_open_codes(assessment)
+    if missing_texts:
+        raise AssessmentConflictError(
+            "Primero deben responderse las preguntas abiertas "
+            f"({', '.join(sorted(missing_texts))}) antes del cuestionario."
+        )
+    if not _interests_complete(assessment):
+        raise AssessmentConflictError(
+            "Primero deben responderse los gustos, materias y actividades "
+            "antes del cuestionario."
         )
 
     if isinstance(response_raw, bool) or not isinstance(response_raw, int):
@@ -519,6 +714,11 @@ def register_interest_response(
     assessment = get_assessment(session_id)
     if assessment.status in {"completed", "abandoned"}:
         raise AssessmentConflictError("La evaluación ya está cerrada.")
+    if _onet_started(assessment):
+        raise AssessmentConflictError(
+            "Los gustos, materias y actividades ya no se pueden modificar "
+            "porque el cuestionario de 60 preguntas ya comenzó."
+        )
     if isinstance(response_value, bool) or not isinstance(response_value, int):
         raise AssessmentValidationError("La respuesta G debe ser entera 1-5.")
     if not 1 <= response_value <= 5:
@@ -575,6 +775,11 @@ def replace_subject_selections(
     assessment = get_assessment(session_id)
     if assessment.status in {"completed", "abandoned"}:
         raise AssessmentConflictError("La evaluación ya está cerrada.")
+    if _onet_started(assessment):
+        raise AssessmentConflictError(
+            "Los gustos, materias y actividades ya no se pueden modificar "
+            "porque el cuestionario de 60 preguntas ya comenzó."
+        )
 
     codes = [str(code).strip().lower() for code in subject_codes if str(code).strip()]
     unique_codes = list(dict.fromkeys(codes))
@@ -641,6 +846,11 @@ def replace_activity_selections(
     assessment = get_assessment(session_id)
     if assessment.status in {"completed", "abandoned"}:
         raise AssessmentConflictError("La evaluación ya está cerrada.")
+    if _onet_started(assessment):
+        raise AssessmentConflictError(
+            "Los gustos, materias y actividades ya no se pueden modificar "
+            "porque el cuestionario de 60 preguntas ya comenzó."
+        )
 
     codes = [str(code).strip().lower() for code in activity_codes if str(code).strip()]
     unique_codes = list(dict.fromkeys(codes))
@@ -712,6 +922,12 @@ def save_open_response(
     code = code.upper()
     if code not in {"T01", "T02", "T03"}:
         raise AssessmentValidationError("prompt_code debe ser T01, T02 o T03.")
+
+    if _onet_started(assessment):
+        raise AssessmentConflictError(
+            "Las respuestas abiertas ya no se pueden modificar porque el "
+            "cuestionario de 60 preguntas ya comenzó."
+        )
 
     text = _clean_text(response_text, required=True)
     assert text is not None
@@ -893,7 +1109,8 @@ def finalize_assessment(session_id: uuid.UUID | str) -> AssessmentSession:
         )
 
     try:
-        calculate_session_result(assessment, commit=False)
+        result = calculate_session_result(assessment, commit=False)
+        assessment.riasec_result = result
         now = utcnow()
         assessment.completed_at = now
         assessment.status = "completed"
@@ -902,6 +1119,8 @@ def finalize_assessment(session_id: uuid.UUID | str) -> AssessmentSession:
             int((now - assessment.started_at).total_seconds()),
             0,
         )
+        db.session.flush()
+        run_automatic_quality_check(assessment, commit=False)
         db.session.commit()
         return assessment
     except (RiasecScoringError, AssessmentServiceError):
@@ -910,3 +1129,42 @@ def finalize_assessment(session_id: uuid.UUID | str) -> AssessmentSession:
     except Exception:
         db.session.rollback()
         raise
+
+
+
+def purge_participant_data(participant_code: str) -> dict[str, int | str]:
+    """Elimina de PostgreSQL los registros ligados a un código participante.
+
+    Esta operación apoya retiro/depuración de datos dentro de la base activa.
+    No afirma borrado físico de copias de seguridad, snapshots o almacenamiento
+    administrado fuera de PostgreSQL; esos soportes requieren el procedimiento
+    operativo de retención y destrucción del proyecto.
+    """
+
+    code = _clean_text(participant_code, required=True)
+    assert code is not None
+    code = code.upper()
+
+    participant = db.session.execute(
+        select(Participant).where(Participant.participant_code == code)
+    ).scalar_one_or_none()
+    if participant is None:
+        raise AssessmentNotFoundError(
+            "No existe un participante con el código indicado."
+        )
+
+    session_count = len(participant.assessment_sessions)
+    consent_count = len(participant.consent_records)
+
+    try:
+        db.session.delete(participant)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+    return {
+        "participant_code": code,
+        "assessment_sessions_deleted": session_count,
+        "consent_records_deleted": consent_count,
+    }
