@@ -962,9 +962,13 @@ html[data-theme="dark"] .pedestal__disc {
         animation: none;
     }
 
-    /* El giro se mantiene, más lento, para mostrar las seis dimensiones. */
-    .prism3d__body {
-        animation-duration: 30s;
+    /* El giro se mantiene, más lento, para mostrar las seis dimensiones.
+       Debe ganarle a la regla global de main.css que acorta todas las
+       animaciones a 0,001 ms y las deja en una sola repetición. */
+    .stage-hero .prism3d .prism3d__body {
+        animation-name: prism-steps !important;
+        animation-duration: 30s !important;
+        animation-iteration-count: infinite !important;
     }
 
     .scene-panel--left,
