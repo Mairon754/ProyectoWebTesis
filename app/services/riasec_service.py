@@ -432,15 +432,99 @@ def determine_profiles(scores: Mapping[str, int]) -> dict[str, Any]:
     return result
 
 
+TIE_BREAK_NONE = 0
+TIE_BREAK_STRONG_LIKES = 1
+TIE_BREAK_LIKES = 2
+TIE_BREAK_FIXED_ORDER = 3
+
+
+def _intensity_counts(
+    responses: Iterable[Any],
+) -> dict[str, tuple[int, int]]:
+    """Cuenta por dimensión respuestas 5 y respuestas >= 4 (escala 1-5)."""
+
+    strong: Counter[str] = Counter()
+    likes: Counter[str] = Counter()
+    for response in responses:
+        area = _item_area(response)
+        raw = _raw_value(response)
+        if raw == MAX_RAW_RESPONSE:
+            strong[area] += 1
+        if raw >= MAX_RAW_RESPONSE - 1:
+            likes[area] += 1
+    return {code: (strong[code], likes[code]) for code in RIASEC_CODES}
+
+
+def resolve_holland_code(
+    scores: Mapping[str, int],
+    responses: Iterable[Any],
+) -> dict[str, Any]:
+    """Construye SIEMPRE un código Holland de tres letras con desempate explícito.
+
+    Complementa a `determine_profiles`, que conserva el código estricto (nulo
+    ante empates). Con puntajes enteros 0-40 los empates en las tres primeras
+    posiciones son frecuentes; la tesis necesita una etiqueta de tres letras
+    para cada estudiante, por lo que se aplica esta regla jerárquica:
+
+    1. mayor puntaje de la dimensión (0-40);
+    2. si persiste el empate: más respuestas "5" en esa dimensión;
+    3. si persiste: más respuestas "4" o "5" en esa dimensión;
+    4. si persiste: orden fijo R-I-A-S-E-C (convención, no psicométrico).
+
+    `tie_break_level` registra el criterio más profundo que fue necesario para
+    fijar las tres primeras posiciones (0 = sin empate, 1-3 = criterios 2-4).
+    Así se pueden reportar métricas con y sin los casos desempatados.
+    """
+
+    validate_scores(scores)
+    counts = _intensity_counts(responses)
+    position = {code: index for index, code in enumerate(RIASEC_CODES)}
+
+    def key(code: str, depth: int) -> tuple[int, ...]:
+        full = (scores[code], counts[code][0], counts[code][1])
+        return full[:depth]
+
+    ordered = sorted(
+        RIASEC_CODES,
+        key=lambda code: (
+            -scores[code],
+            -counts[code][0],
+            -counts[code][1],
+            position[code],
+        ),
+    )
+
+    def top_three_unique(depth: int) -> bool:
+        keys = [key(code, depth) for code in ordered[:4]]
+        return keys[0] != keys[1] and keys[1] != keys[2] and keys[2] != keys[3]
+
+    if top_three_unique(1):
+        level = TIE_BREAK_NONE
+    elif top_three_unique(2):
+        level = TIE_BREAK_STRONG_LIKES
+    elif top_three_unique(3):
+        level = TIE_BREAK_LIKES
+    else:
+        level = TIE_BREAK_FIXED_ORDER
+
+    return {
+        "holland_code_resolved": "".join(ordered[:3]),
+        "tie_break_level": level,
+    }
+
+
 def build_result_payload(responses: Iterable[Any]) -> dict[str, Any]:
     """Calcula y serializa el resultado completo sin persistirlo."""
 
-    scores = calculate_scores(responses)
+    materialized = list(responses)
+    scores = calculate_scores(materialized)
     profiles = determine_profiles(scores)
+    resolved = resolve_holland_code(scores, materialized)
 
     return {
         "scores": dict(scores),
         **profiles,
+        **resolved,
         "scoring_version": SCORING_VERSION,
         "scoring_spec_sha256": SCORING_SPEC_SHA256,
         "target_protocol_version": TARGET_PROTOCOL_VERSION,
@@ -481,6 +565,8 @@ def calculate_session_result(
     result.profile_3 = payload["profile_3"]
     result.holland_code = payload["holland_code"]
     result.tie_top1 = payload["tie_top1"]
+    result.holland_code_resolved = payload["holland_code_resolved"]
+    result.tie_break_level = payload["tie_break_level"]
     result.top1_candidates = payload["top1_candidates"]
     result.scoring_version = SCORING_VERSION
     result.calculated_at = datetime.now(timezone.utc)
@@ -651,6 +737,8 @@ def serialize_persisted_result(
         "holland_code": result.holland_code,
         "tie_top1": result.tie_top1,
         "top1_candidates": list(result.top1_candidates or []),
+        "holland_code_resolved": result.holland_code_resolved,
+        "tie_break_level": result.tie_break_level,
         "scoring_version": result.scoring_version,
         "scoring_spec_sha256": SCORING_SPEC_SHA256,
         "target_protocol_version": TARGET_PROTOCOL_VERSION,

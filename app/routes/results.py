@@ -20,6 +20,7 @@ from app.services.access_service import (
 from app.services.assessment_service import (
     AssessmentNotFoundError,
     get_assessment,
+    next_step,
 )
 from app.services.riasec_service import build_result_interpretation
 
@@ -83,12 +84,18 @@ def result_page(session_id: uuid.UUID):
 
     data = _result_view_model(assessment)
     if data is None:
-        return redirect(
-            url_for(
-                "assessment.open_questions_page",
-                session_id=session_id,
+        from app.routes.assessment import next_step_url
+
+        if next_step(session_id) == "completed":
+            return (
+                render_template(
+                    "results.html",
+                    error="La evaluación está cerrada pero no tiene resultado.",
+                    result=None,
+                ),
+                409,
             )
-        )
+        return redirect(next_step_url(session_id))
 
     return render_template(
         "results.html",

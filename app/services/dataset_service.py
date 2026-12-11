@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import uuid
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -54,7 +56,7 @@ ML_TARGET_COLUMNS: tuple[str, ...] = (
 # El identificador y la fase son metadatos; el predictor experimental es el
 # texto combinado T01-T03. Los seis puntajes RIASEC son la referencia Y
 # primaria y las categorías ordenadas se conservan como derivados.
-PRIMARY_EXPERIMENT_CONTRACT_VERSION = "VOC_RIASEC_TEXT_X_V1"
+PRIMARY_EXPERIMENT_CONTRACT_VERSION = "VOC_RIASEC_TEXT_X_V2"
 PRIMARY_EXPERIMENT_PREDICTORS: tuple[str, ...] = ("texto_combinado",)
 PRIMARY_EXPERIMENT_METADATA: tuple[str, ...] = (
     "record_id",
@@ -66,6 +68,8 @@ PRIMARY_EXPERIMENT_DERIVED_TARGETS: tuple[str, ...] = (
     "profile_3",
     "holland_code",
     "tie_top1",
+    "holland_code_resolved",
+    "tie_break_level",
 )
 
 # Variables cuya información puede revelar directamente la decisión profesional
@@ -145,6 +149,8 @@ def _riasec_targets(session: AssessmentSession) -> dict[str, Any]:
         "profile_3": result.profile_3,
         "holland_code": result.holland_code,
         "tie_top1": result.tie_top1,
+        "holland_code_resolved": result.holland_code_resolved,
+        "tie_break_level": result.tie_break_level,
     }
 
 
@@ -516,16 +522,35 @@ def _tabular_safe_value(value: Any) -> Any:
     return value
 
 
-def export_records_to_csv(records: Iterable[dict[str, Any]]) -> str:
+EMPTY_EXPORT_MESSAGE = (
+    "No hay registros para los filtros seleccionados. Los datasets ML y NLP "
+    "solo incluyen sesiones revisadas como válidas e incluidas para ML."
+)
+
+
+def export_records_to_csv(
+    records: Iterable[dict[str, Any]],
+    *,
+    delimiter: str = ",",
+) -> str:
     """Serializa registros a CSV UTF-8 usando solo la biblioteca estándar.
 
-    La función devuelve texto; decidir si se envía como descarga HTTP o se
-    escribe en disco corresponderá a fases posteriores.
+    `delimiter=";"` produce un CSV que Excel en español (Colombia) abre en
+    columnas separadas; el separador "," es el estándar para Python/pandas.
+    Un dataset vacío devuelve un encabezado explicativo en lugar de un
+    archivo en blanco.
     """
+
+    if delimiter not in {",", ";"}:
+        raise DatasetServiceError("El separador CSV debe ser ',' o ';'.")
 
     rows = list(records)
     if not rows:
-        return ""
+        buffer = io.StringIO(newline="")
+        writer = csv.writer(buffer, delimiter=delimiter)
+        writer.writerow(["sin_registros"])
+        writer.writerow([EMPTY_EXPORT_MESSAGE])
+        return buffer.getvalue()
 
     fieldnames: list[str] = []
     seen_fields: set[str] = set()
@@ -540,6 +565,7 @@ def export_records_to_csv(records: Iterable[dict[str, Any]]) -> str:
         buffer,
         fieldnames=fieldnames,
         extrasaction="raise",
+        delimiter=delimiter,
     )
     writer.writeheader()
     for row in rows:
@@ -951,11 +977,14 @@ def export_records_to_xlsx(
     rows = list(records)
     workbook = Workbook()
     worksheet = workbook.active
-    worksheet.title = (sheet_title or "dataset")[:31]
+    # Excel prohíbe \ / ? * [ ] : en el nombre de hoja (p. ej. "NLP / Transformers").
+    safe_title = re.sub(r"[\\/?*\[\]:]+", "-", sheet_title or "dataset")
+    safe_title = re.sub(r"\s*-\s*", " - ", safe_title).strip(" -'")
+    worksheet.title = (safe_title or "dataset")[:31]
 
     if not rows:
         worksheet.append(["sin_registros"])
-        worksheet.append(["No hay registros para los filtros seleccionados."])
+        worksheet.append([EMPTY_EXPORT_MESSAGE])
     else:
         fieldnames: list[str] = []
         seen_fields: set[str] = set()
@@ -968,6 +997,16 @@ def export_records_to_xlsx(
         worksheet.append(fieldnames)
 
         def excel_safe(value: Any) -> Any:
+            # Excel no admite fechas con zona horaria: se exportan en UTC
+            # sin tzinfo.
+            if isinstance(value, datetime) and value.tzinfo is not None:
+                return value.astimezone(timezone.utc).replace(tzinfo=None)
+            if isinstance(value, time) and value.tzinfo is not None:
+                return value.replace(tzinfo=None)
+            if isinstance(value, uuid.UUID):
+                return str(value)
+            if isinstance(value, Decimal):
+                return float(value)
             if isinstance(value, str):
                 sanitized = ILLEGAL_CHARACTERS_RE.sub("", value)
                 return _tabular_safe_value(sanitized)

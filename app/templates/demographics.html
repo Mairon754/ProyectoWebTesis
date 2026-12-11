@@ -56,61 +56,65 @@
             </select>
         </div>
 
-        <div class="form-group">
+        <div class="form-group form-group--full">
             <label for="institution_code">Institución participante</label>
-            {% if collection_phase == 'final' %}
             <select id="institution_code" name="institution_code" required>
-                <option value="">Selecciona el código institucional</option>
-                {% for institution in authorized_institutions %}
+                <option value="">Selecciona tu institución educativa</option>
+                {% for code, name in institutions %}
                 <option
-                    value="{{ institution }}"
-                    {% if form.get('institution_code') == institution %}selected{% endif %}
+                    value="{{ code }}"
+                    {% if form.get('institution_code') == code %}selected{% endif %}
                 >
-                    {{ institution }}
+                    {{ name }}
                 </option>
                 {% endfor %}
             </select>
+            {% if collection_phase == 'final' %}
             <p class="field-hint">
                 Solo aparecen instituciones previamente autorizadas para la
                 recolección definitiva.
             </p>
-            {% else %}
-            <input
-                type="text"
-                id="institution_code"
-                name="institution_code"
-                maxlength="30"
-                autocomplete="organization"
-                required
-                value="{{ form.get('institution_code', '') }}"
-            >
-            <p class="field-hint">
-                En la prueba piloto utiliza el identificador definido por el equipo.
-            </p>
             {% endif %}
         </div>
 
+        {% set municipality_choice = form.get('municipality_choice', '') %}
         <div class="form-group">
-            <label for="municipality">Municipio</label>
-            {% if collection_phase == 'final' %}
-            <input
-                type="text"
-                id="municipality"
-                name="municipality"
-                value="San Andrés de Tumaco"
-                readonly
+            <label for="municipality_choice">Municipio</label>
+            <select
+                id="municipality_choice"
+                name="municipality_choice"
                 required
+                data-other-toggle="municipality-other-group"
             >
-            {% else %}
+                <option value="">Selecciona</option>
+                <option value="tumaco" {% if municipality_choice == 'tumaco' %}selected{% endif %}>
+                    San Andrés de Tumaco
+                </option>
+                <option value="otro" {% if municipality_choice == 'otro' %}selected{% endif %}>
+                    Otro
+                </option>
+            </select>
+        </div>
+
+        <div
+            class="form-group"
+            id="municipality-other-group"
+            {% if municipality_choice != 'otro' %}hidden{% endif %}
+        >
+            <label for="municipality_other">¿Cuál?</label>
             <input
                 type="text"
-                id="municipality"
-                name="municipality"
+                id="municipality_other"
+                name="municipality_other"
                 maxlength="100"
                 autocomplete="address-level2"
-                required
-                value="{{ form.get('municipality', '') }}"
+                value="{{ form.get('municipality_other', '') }}"
+                {% if municipality_choice == 'otro' %}required{% endif %}
             >
+            {% if collection_phase == 'final' %}
+            <p class="field-hint">
+                La recolección definitiva está restringida a San Andrés de Tumaco.
+            </p>
             {% endif %}
         </div>
     </div>
@@ -190,4 +194,8 @@
         <button type="submit">Iniciar preguntas</button>
     </div>
 </form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/other-toggle.js') }}" defer></script>
 {% endblock %}

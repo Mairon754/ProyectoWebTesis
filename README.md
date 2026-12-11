@@ -22,13 +22,14 @@ El repositorio implementa:
 
 El contrato experimental primario vigente es:
 
-`VOC_RIASEC_TEXT_X_V1`
+`VOC_RIASEC_TEXT_X_V2`
 
 con:
 
 - X primaria: `texto_combinado`;
 - Y primaria: seis puntajes RIASEC;
-- targets derivados: perfiles ordenados, código Holland y empate superior.
+- targets derivados: perfiles ordenados, código Holland estricto, empate superior y código Holland con desempate (`holland_code_resolved`, `tie_break_level`);
+- orden de recolección: T01–T03 → gustos/materias/actividades → 60 ítems O*NET (ver `docs/data/DATASET_CHANGELOG.md`).
 
 ## Requisitos
 

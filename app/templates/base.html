@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#5b4bdb">
+    <meta name="theme-color" content="#2952cc">
     <meta
         name="description"
         content="Plataforma académica de evaluación de intereses RIASEC para investigación y orientación vocacional."
@@ -36,6 +36,10 @@
         href="{{ url_for('static', filename='css/main.css') }}"
     >
     {% block styles %}{% endblock %}
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/spatial.css') }}"
+    >
 </head>
 <body>
     <a class="skip-link" href="#main-content">Saltar al contenido</a>

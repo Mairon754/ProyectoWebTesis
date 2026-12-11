@@ -35,9 +35,21 @@
             calidad de los registros y genera datasets para análisis.
         </p>
     </div>
-    <div class="research-hero__badge" aria-label="Prueba piloto">
-        <strong>Prueba piloto</strong>
-        <span>Datos anonimizados</span>
+    <div class="research-hero__side">
+        <div class="mini-prism-stage" aria-hidden="true">
+            <div class="hex-prism">
+                <div class="hex-face hex-face--r"><b>R</b><span>Realista</span></div>
+                <div class="hex-face hex-face--i"><b>I</b><span>Investigador</span></div>
+                <div class="hex-face hex-face--a"><b>A</b><span>Artístico</span></div>
+                <div class="hex-face hex-face--s"><b>S</b><span>Social</span></div>
+                <div class="hex-face hex-face--e"><b>E</b><span>Emprendedor</span></div>
+                <div class="hex-face hex-face--c"><b>C</b><span>Convencional</span></div>
+            </div>
+        </div>
+        <div class="research-hero__badge" aria-label="Prueba piloto">
+            <strong>Prueba piloto</strong>
+            <span>Datos anonimizados</span>
+        </div>
     </div>
 </section>
 
@@ -80,7 +92,7 @@
                     <option
                         value="{{ institution }}"
                         {% if filters.institution_code == institution %}selected{% endif %}
-                    >{{ institution }}</option>
+                    >{{ institution_names.get(institution, institution) }}</option>
                 {% endfor %}
             </select>
         </div>
@@ -185,6 +197,7 @@
             {% set sensitive_dataset = kind in ['master', 'quality'] %}
             {% set csv_url = url_for('research.export_dataset', kind=kind, file_format='csv') %}
             {% set xlsx_url = url_for('research.export_dataset', kind=kind, file_format='xlsx') %}
+            {% set csv_excel_url = url_for('research.export_dataset', kind=kind, file_format='csv-excel') %}
             <article class="dataset-card">
                 <span class="dataset-card__tag">{{ kind|upper }}</span>
                 <h3>{{ dataset_labels[kind] }}</h3>
@@ -194,7 +207,13 @@
                     <a
                         class="button button--ghost"
                         href="{{ csv_url }}{% if export_query %}?{{ export_query }}{% endif %}"
+                        title="CSV con comas, para Python/pandas"
                     >CSV</a>
+                    <a
+                        class="button button--ghost"
+                        href="{{ csv_excel_url }}{% if export_query %}?{{ export_query }}{% endif %}"
+                        title="CSV con punto y coma, para abrir en Excel en español"
+                    >CSV (Excel)</a>
                     <a
                         class="button button--primary"
                         href="{{ xlsx_url }}{% if export_query %}?{{ export_query }}{% endif %}"
@@ -246,7 +265,7 @@
                             </td>
                             <td>
                                 Grado {{ assessment.grade }}<br>
-                                {{ assessment.institution_code }}<br>
+                                <span title="{{ assessment.institution_code }}">{{ institution_names.get(assessment.institution_code, assessment.institution_code) }}</span><br>
                                 <small>{{ assessment.municipality }} · {{ assessment.zone }}</small>
                             </td>
                             <td>

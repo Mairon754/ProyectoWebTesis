@@ -181,6 +181,8 @@ def dataset_contract() -> dict[str, Any]:
             "profile_3",
             "holland_code",
             "tie_top1",
+            "holland_code_resolved",
+            "tie_break_level",
             "record_id",
             "collection_phase",
             "participant_code",
@@ -242,6 +244,23 @@ def dataset_dictionary() -> dict[str, Any]:
             "tie_top1": {
                 "role": "derived_target",
                 "description": "Indica empate exacto en la puntuación máxima.",
+            },
+            "holland_code_resolved": {
+                "role": "derived_target",
+                "description": (
+                    "Código Holland de tres letras para todos los registros. "
+                    "Desempate: puntaje, nº de respuestas 5, nº de respuestas "
+                    "4-5 y, por último, orden fijo R-I-A-S-E-C. Etiqueta "
+                    "principal de clasificación de la tesis."
+                ),
+            },
+            "tie_break_level": {
+                "role": "derived_target",
+                "description": (
+                    "0 sin empate; 1-2 resuelto por intensidad de respuestas; "
+                    "3 resuelto por orden fijo. Permite análisis de "
+                    "sensibilidad excluyendo casos desempatados."
+                ),
             },
             "split": {
                 "role": "partition",

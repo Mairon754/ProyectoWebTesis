@@ -41,6 +41,7 @@ from app.services.riasec_service import (
     RiasecScoringError,
     calculate_session_result,
 )
+from app.services.institution_catalog import INSTITUTION_NAMES
 from app.services.quality_service import run_automatic_quality_check
 from app.services.riasec_protocol import INSTRUMENT_VERIFICATION_VERIFIED
 
@@ -222,6 +223,11 @@ def _validate_demographics(
     assert municipality is not None
     institution_code = institution_code.upper()
 
+    if institution_code not in INSTITUTION_NAMES:
+        raise AssessmentValidationError(
+            "Selecciona una institución educativa de la lista."
+        )
+
     if collection_phase == "final":
         if grade != 11:
             raise AssessmentValidationError(
@@ -402,7 +408,7 @@ def create_assessment(
             consent_id=consent.id,
             instrument_version_id=instrument_version.id,
             status="in_progress",
-            current_stage="onet",
+            current_stage="open_questions",
             current_item_index=1,
             collection_phase=collection_phase,
             **normalized_demographics,
@@ -461,6 +467,97 @@ def get_questions(session_id: uuid.UUID | str) -> list[dict[str, Any]]:
     ]
 
 
+REQUIRED_OPEN_PROMPTS = frozenset({"T01", "T02"})
+
+
+def _saved_open_codes(assessment: AssessmentSession) -> set[str]:
+    return set(
+        db.session.execute(
+            select(OpenResponse.prompt_code).where(
+                OpenResponse.session_id == assessment.id
+            )
+        ).scalars().all()
+    )
+
+
+def _onet_started(assessment: AssessmentSession) -> bool:
+    answered = db.session.execute(
+        select(func.count(ONetResponse.id)).where(
+            ONetResponse.session_id == assessment.id
+        )
+    ).scalar_one()
+    return int(answered) > 0
+
+
+def open_questions_complete(session_id: uuid.UUID | str) -> bool:
+    """Indica si T01 y T02 ya fueron guardadas."""
+
+    assessment = get_assessment(session_id)
+    return REQUIRED_OPEN_PROMPTS <= _saved_open_codes(assessment)
+
+
+def open_questions_locked(session_id: uuid.UUID | str) -> bool:
+    """Las respuestas abiertas se congelan al iniciar los 60 ítems O*NET.
+
+    Orden metodológico V2: el texto libre (X) se recoge ANTES de mostrar los
+    ítems del instrumento, para que su contenido no influya en lo que el
+    estudiante escribe. Una vez respondido el primer ítem, T01-T03 ya no se
+    pueden editar.
+    """
+
+    assessment = get_assessment(session_id)
+    return assessment.status in {"completed", "abandoned"} or _onet_started(
+        assessment
+    )
+
+
+def _interests_complete(assessment: AssessmentSession) -> bool:
+    """G01-G12 respondidas y al menos una materia y una actividad."""
+
+    interests = db.session.execute(
+        select(func.count(InterestResponse.id)).where(
+            InterestResponse.session_id == assessment.id
+        )
+    ).scalar_one()
+    subjects = db.session.execute(
+        select(func.count()).select_from(SessionSubject).where(
+            SessionSubject.session_id == assessment.id
+        )
+    ).scalar_one()
+    activities = db.session.execute(
+        select(func.count()).select_from(SessionActivity).where(
+            SessionActivity.session_id == assessment.id
+        )
+    ).scalar_one()
+    return int(interests) == 12 and int(subjects) >= 1 and int(activities) >= 1
+
+
+def interests_locked(session_id: uuid.UUID | str) -> bool:
+    """Gustos, materias y actividades se congelan al iniciar los 60 ítems.
+
+    Orden metodológico V3: igual que el texto libre, se recogen ANTES del
+    instrumento O*NET para que sus ítems no influyan en las respuestas.
+    """
+
+    return open_questions_locked(session_id)
+
+
+def next_step(session_id: uuid.UUID | str) -> str:
+    """Devuelve la siguiente etapa pendiente del flujo V3.
+
+    Orden: open_questions -> interests -> onet -> completed.
+    """
+
+    assessment = get_assessment(session_id)
+    if assessment.status == "completed":
+        return "completed"
+    if not REQUIRED_OPEN_PROMPTS <= _saved_open_codes(assessment):
+        return "open_questions"
+    if not _onet_started(assessment) and not _interests_complete(assessment):
+        return "interests"
+    return "onet"
+
+
 def register_onet_response(
     *,
     session_id: uuid.UUID | str,
@@ -475,6 +572,18 @@ def register_onet_response(
     if assessment.status in {"completed", "abandoned"}:
         raise AssessmentConflictError(
             "No se pueden modificar respuestas de una evaluación finalizada."
+        )
+
+    missing_texts = REQUIRED_OPEN_PROMPTS - _saved_open_codes(assessment)
+    if missing_texts:
+        raise AssessmentConflictError(
+            "Primero deben responderse las preguntas abiertas "
+            f"({', '.join(sorted(missing_texts))}) antes del cuestionario."
+        )
+    if not _interests_complete(assessment):
+        raise AssessmentConflictError(
+            "Primero deben responderse los gustos, materias y actividades "
+            "antes del cuestionario."
         )
 
     if isinstance(response_raw, bool) or not isinstance(response_raw, int):
@@ -605,6 +714,11 @@ def register_interest_response(
     assessment = get_assessment(session_id)
     if assessment.status in {"completed", "abandoned"}:
         raise AssessmentConflictError("La evaluación ya está cerrada.")
+    if _onet_started(assessment):
+        raise AssessmentConflictError(
+            "Los gustos, materias y actividades ya no se pueden modificar "
+            "porque el cuestionario de 60 preguntas ya comenzó."
+        )
     if isinstance(response_value, bool) or not isinstance(response_value, int):
         raise AssessmentValidationError("La respuesta G debe ser entera 1-5.")
     if not 1 <= response_value <= 5:
@@ -661,6 +775,11 @@ def replace_subject_selections(
     assessment = get_assessment(session_id)
     if assessment.status in {"completed", "abandoned"}:
         raise AssessmentConflictError("La evaluación ya está cerrada.")
+    if _onet_started(assessment):
+        raise AssessmentConflictError(
+            "Los gustos, materias y actividades ya no se pueden modificar "
+            "porque el cuestionario de 60 preguntas ya comenzó."
+        )
 
     codes = [str(code).strip().lower() for code in subject_codes if str(code).strip()]
     unique_codes = list(dict.fromkeys(codes))
@@ -727,6 +846,11 @@ def replace_activity_selections(
     assessment = get_assessment(session_id)
     if assessment.status in {"completed", "abandoned"}:
         raise AssessmentConflictError("La evaluación ya está cerrada.")
+    if _onet_started(assessment):
+        raise AssessmentConflictError(
+            "Los gustos, materias y actividades ya no se pueden modificar "
+            "porque el cuestionario de 60 preguntas ya comenzó."
+        )
 
     codes = [str(code).strip().lower() for code in activity_codes if str(code).strip()]
     unique_codes = list(dict.fromkeys(codes))
@@ -798,6 +922,12 @@ def save_open_response(
     code = code.upper()
     if code not in {"T01", "T02", "T03"}:
         raise AssessmentValidationError("prompt_code debe ser T01, T02 o T03.")
+
+    if _onet_started(assessment):
+        raise AssessmentConflictError(
+            "Las respuestas abiertas ya no se pueden modificar porque el "
+            "cuestionario de 60 preguntas ya comenzó."
+        )
 
     text = _clean_text(response_text, required=True)
     assert text is not None

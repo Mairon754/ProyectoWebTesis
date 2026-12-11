@@ -31,6 +31,10 @@ from app.services.assessment_service import (
     create_assessment,
 )
 from app.services.catalog_service import get_catalog_status
+from app.services.institution_catalog import (
+    TUMACO_MUNICIPALITY,
+    selectable_institutions,
+)
 
 main_bp = Blueprint("main", __name__)
 
@@ -120,6 +124,25 @@ def consent():
     )
 
 
+def _institution_options() -> list[tuple[str, str]]:
+    return selectable_institutions(
+        current_app.config.get("COLLECTION_PHASE", "pilot"),
+        current_app.config.get("AUTHORIZED_INSTITUTION_CODES", ()),
+    )
+
+
+def _municipality_from_form(form) -> str | None:
+    """Convierte la lista Tumaco / Otro + caja de texto en un único valor."""
+
+    choice = (form.get("municipality_choice") or "").strip().lower()
+    if choice == "tumaco":
+        return TUMACO_MUNICIPALITY
+    if choice == "otro":
+        return (form.get("municipality_other") or "").strip() or None
+    # Compatibilidad con clientes que envían el campo libre anterior.
+    return (form.get("municipality") or "").strip() or None
+
+
 @main_bp.route("/demographics", methods=["GET", "POST"])
 def demographics():
     """Recoge datos mínimos y crea una sesión de evaluación."""
@@ -137,7 +160,7 @@ def demographics():
             "age": request.form.get("age"),
             "grade": request.form.get("grade"),
             "institution_code": request.form.get("institution_code"),
-            "municipality": request.form.get("municipality"),
+            "municipality": _municipality_from_form(request.form),
             "zone": request.form.get("zone"),
             "gender_self_reported": (
                 request.form.get("gender_self_reported") or None
@@ -171,9 +194,7 @@ def demographics():
                         collection_phase=current_app.config.get(
                             "COLLECTION_PHASE", "pilot"
                         ),
-                        authorized_institutions=current_app.config.get(
-                            "AUTHORIZED_INSTITUTION_CODES", ()
-                        ),
+                        institutions=_institution_options(),
                     ),
                     422,
                 )
@@ -192,9 +213,7 @@ def demographics():
                     collection_phase=current_app.config.get(
                         "COLLECTION_PHASE", "pilot"
                     ),
-                    authorized_institutions=current_app.config.get(
-                        "AUTHORIZED_INSTITUTION_CODES", ()
-                    ),
+                    institutions=_institution_options(),
                 ),
                 422,
             )
@@ -213,9 +232,7 @@ def demographics():
                     collection_phase=current_app.config.get(
                         "COLLECTION_PHASE", "pilot"
                     ),
-                    authorized_institutions=current_app.config.get(
-                        "AUTHORIZED_INSTITUTION_CODES", ()
-                    ),
+                    institutions=_institution_options(),
                 ),
                 500,
             )
@@ -223,9 +240,10 @@ def demographics():
         session.pop("pending_consent", None)
         bind_assessment_to_browser(assessment.id)
 
+        # Orden metodológico V2: el texto libre se recoge antes de los ítems.
         return redirect(
             url_for(
-                "assessment.assessment_page",
+                "assessment.open_questions_page",
                 session_id=assessment.id,
             )
         )
@@ -234,9 +252,7 @@ def demographics():
         "demographics.html",
         form={},
         collection_phase=current_app.config.get("COLLECTION_PHASE", "pilot"),
-        authorized_institutions=current_app.config.get(
-            "AUTHORIZED_INSTITUTION_CODES", ()
-        ),
+        institutions=_institution_options(),
     )
 
 

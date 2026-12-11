@@ -6,11 +6,12 @@
 {% block content %}
 {% if assessment %}
 <section class="stage-header" aria-labelledby="open-title">
-    <span class="stage-kicker">Paso 5 · Tu experiencia</span>
-    <h1 id="open-title">Ahora, cuéntanos con tus propias palabras</h1>
+    <span class="stage-kicker">Paso 3 · Tu experiencia</span>
+    <h1 id="open-title">Antes de empezar, cuéntanos con tus propias palabras</h1>
     <p class="lead">
         T01 y T02 son obligatorias. T03 es opcional. En las dos primeras intenta
         escribir aproximadamente entre 30 y 150 palabras cuando sea posible.
+        Podrás editarlas hasta que empieces el cuestionario de 60 preguntas.
     </p>
 </section>
 
@@ -55,13 +56,7 @@
     </div>
 
     <div class="form-actions section-block">
-        <a
-            class="button button--secondary"
-            href="{{ url_for('assessment.interests_page', session_id=assessment.id) }}"
-        >
-            Volver a gustos actuales
-        </a>
-        <button type="submit">Finalizar y ver mi resultado</button>
+        <button type="submit">Guardar y continuar</button>
     </div>
 </form>
 {% else %}

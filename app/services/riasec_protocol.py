@@ -48,7 +48,7 @@ OFFICIAL_SOURCE_MANIFEST_SHA256 = (
 
 # Los seis puntajes dimensionales son el objetivo primario. Los perfiles
 # ordenados y el código Holland son salidas derivadas.
-TARGET_PROTOCOL_VERSION = "RIASEC_TARGETS_V1_SIX_SCORES_PRIMARY"
+TARGET_PROTOCOL_VERSION = "RIASEC_TARGETS_V2_SIX_SCORES_PRIMARY_TIEBREAK"
 
 PRIMARY_TARGET_COLUMNS: tuple[str, ...] = (
     "score_r",
@@ -65,6 +65,8 @@ DERIVED_TARGET_COLUMNS: tuple[str, ...] = (
     "profile_3",
     "holland_code",
     "tie_top1",
+    "holland_code_resolved",
+    "tie_break_level",
 )
 
 SCORING_SPEC: dict[str, Any] = {
@@ -96,6 +98,25 @@ def _sha256_json(value: Any) -> str:
 
 
 SCORING_SPEC_SHA256 = _sha256_json(SCORING_SPEC)
+
+# Regla de desempate del código derivado `holland_code_resolved`. Se mantiene
+# fuera de SCORING_SPEC porque no altera los seis puntajes ni el hash ya
+# congelado de la regla de puntuación.
+HOLLAND_TIE_BREAK_SPEC: dict[str, Any] = {
+    "protocol": "HOLLAND_TIE_BREAK_V1",
+    "criteria": [
+        "score_desc",
+        "count_raw_5_desc",
+        "count_raw_ge_4_desc",
+        "fixed_order_RIASEC",
+    ],
+    "tie_break_level": {
+        "0": "top three unique by score",
+        "1": "resolved by count of raw 5 responses",
+        "2": "resolved by count of raw 4-5 responses",
+        "3": "resolved by fixed R-I-A-S-E-C order (conventional)",
+    },
+}
 
 
 def instrument_manifest(

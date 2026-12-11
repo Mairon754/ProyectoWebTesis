@@ -3,36 +3,71 @@
 {% block title %}Bienvenida | Plataforma RIASEC{% endblock %}
 
 {% block content %}
-<section class="hero" aria-labelledby="welcome-title">
-    <div class="hero__content">
-        <p class="eyebrow">Orientación vocacional</p>
+<section class="stage-hero" aria-labelledby="welcome-title">
+    <header class="stage-hero__intro">
+        <p class="eyebrow">Orientación vocacional · Grado 11</p>
         <h1 id="welcome-title">Descubre qué actividades conectan contigo.</h1>
         <p class="lead">
-            Esta evaluación explora tus intereses y organiza el resultado en las
-            seis dimensiones del modelo RIASEC para ayudarte a reflexionar sobre
-            opciones académicas y ocupacionales.
+            Una evaluación académica de intereses basada en el modelo RIASEC
+            para ayudarte a reflexionar sobre opciones de estudio y trabajo.
         </p>
+    </header>
 
-        <div class="hero__actions">
-            <a class="button" href="{{ url_for('main.consent') }}">
-                Comenzar evaluación
-            </a>
-            <a class="button button--secondary" href="#antes-de-comenzar">
-                Conocer más
-            </a>
+    <div class="stage-hero__scene">
+        <aside class="scene-panel scene-panel--left" aria-labelledby="journey-title">
+            <p class="scene-panel__eyebrow">Tu recorrido</p>
+            <h2 id="journey-title" class="scene-panel__title">4 pasos, sin respuestas malas</h2>
+            <ol class="journey">
+                <li><span class="journey__dot">1</span><span><strong>Preguntas abiertas</strong><small>Cuéntanos con tus palabras</small></span></li>
+                <li><span class="journey__dot">2</span><span><strong>Gustos actuales</strong><small>Materias y actividades</small></span></li>
+                <li><span class="journey__dot">3</span><span><strong>60 actividades</strong><small>Cuestionario O*NET</small></span></li>
+                <li><span class="journey__dot">4</span><span><strong>Tu perfil RIASEC</strong><small>Resultado al instante</small></span></li>
+            </ol>
+            <div class="journey__time">
+                <span class="time-ring" aria-hidden="true"></span>
+                <span><strong>20–30 min</strong><small>Tiempo aproximado</small></span>
+            </div>
+        </aside>
+
+        <div class="scene-center" aria-hidden="true">
+            <div class="prism3d">
+                <div class="prism3d__body">
+                    <div class="p-face p-face--r"><b>R</b><span>Realista</span></div>
+                    <div class="p-face p-face--i"><b>I</b><span>Investigador</span></div>
+                    <div class="p-face p-face--a"><b>A</b><span>Artístico</span></div>
+                    <div class="p-face p-face--s"><b>S</b><span>Social</span></div>
+                    <div class="p-face p-face--e"><b>E</b><span>Emprendedor</span></div>
+                    <div class="p-face p-face--c"><b>C</b><span>Convencional</span></div>
+                    <div class="p-cap p-cap--top"></div>
+                    <div class="p-cap p-cap--bottom"></div>
+                </div>
+            </div>
+            <div class="pedestal">
+                <span class="pedestal__beam"></span>
+                <span class="pedestal__ring"></span>
+                <span class="pedestal__disc"></span>
+            </div>
         </div>
+
+        <aside class="scene-panel scene-panel--right" aria-labelledby="example-title">
+            <p class="scene-panel__eyebrow">Así se ve un resultado</p>
+            <h2 id="example-title" class="scene-panel__title">Perfil por dimensiones</h2>
+            <ul class="example-bars">
+                <li style="--bar: 82%; --bar-color: var(--dim-i)"><span>Investigador</span><b>33/40</b><i></i></li>
+                <li style="--bar: 68%; --bar-color: var(--dim-s)"><span>Social</span><b>27/40</b><i></i></li>
+                <li style="--bar: 55%; --bar-color: var(--dim-a)"><span>Artístico</span><b>22/40</b><i></i></li>
+            </ul>
+            <p class="scene-panel__note">Ejemplo ilustrativo, no corresponde a ningún estudiante.</p>
+        </aside>
     </div>
 
-    <div class="hero__visual" aria-hidden="true">
-        <div class="hero-compass">
-            <div class="hero-compass__core">RIASEC</div>
-            <span class="hero-compass__tag hero-compass__tag--r">R · Realista</span>
-            <span class="hero-compass__tag hero-compass__tag--i">I · Investigador</span>
-            <span class="hero-compass__tag hero-compass__tag--a">A · Artístico</span>
-            <span class="hero-compass__tag hero-compass__tag--s">S · Social</span>
-            <span class="hero-compass__tag hero-compass__tag--e">E · Emprendedor</span>
-            <span class="hero-compass__tag hero-compass__tag--c">C · Convencional</span>
-        </div>
+    <div class="stage-hero__actions">
+        <a class="button button--hero" href="{{ url_for('main.consent') }}">
+            Comenzar evaluación
+        </a>
+        <a class="button button--secondary" href="#antes-de-comenzar">
+            Conocer más
+        </a>
     </div>
 </section>
 
@@ -42,7 +77,7 @@
         <h2 id="about-title">Un recorrido simple, sin respuestas buenas o malas</h2>
     </div>
 
-    <dl class="info-grid">
+    <dl class="info-grid info-grid--3d">
         <div class="card info-card">
             <div class="info-card__icon" aria-hidden="true">01</div>
             <dt>¿Qué es esta evaluación?</dt>
@@ -64,8 +99,8 @@
             <div class="info-card__icon" aria-hidden="true">?</div>
             <dt>¿Qué preguntas encontrarás?</dt>
             <dd>
-                Actividades O*NET, gustos actuales, materias, actividades y algunas
-                preguntas abiertas sobre tus experiencias.
+                Primero, algunas preguntas abiertas sobre tus experiencias; luego,
+                tus gustos, materias y actividades; al final, 60 actividades O*NET.
             </dd>
         </div>
 
