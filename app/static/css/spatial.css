@@ -995,3 +995,8 @@ html[data-theme="dark"] .pedestal__disc {
     95.33% { transform: rotateY(-300deg); }
     100% { transform: rotateY(-360deg); }
 }
+
+/* Cuando prism-spin.js controla el giro, la animación CSS se apaga. */
+.stage-hero .prism3d .prism3d__body.is-js-spin {
+    animation: none !important;
+}

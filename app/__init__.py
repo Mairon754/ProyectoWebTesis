@@ -574,6 +574,27 @@ def _register_error_handlers(app: Flask) -> None:
         return error
 
 
+def _register_static_cache_busting(app: Flask) -> None:
+    """Agrega ?v=<fecha de modificación> a los archivos estáticos.
+
+    Así el navegador descarga el CSS/JS nuevo después de cada cambio en
+    lugar de seguir usando una copia guardada en caché.
+    """
+
+    @app.url_defaults
+    def _static_version(endpoint: str, values: dict) -> None:
+        if endpoint != "static" or "v" in values:
+            return
+        filename = values.get("filename")
+        if not filename or app.static_folder is None:
+            return
+        path = os.path.join(app.static_folder, filename)
+        try:
+            values["v"] = int(os.path.getmtime(path))
+        except OSError:
+            return
+
+
 def create_app(config_name: str | None = None) -> Flask:
     """Construye y configura una instancia de Flask."""
 
@@ -603,6 +624,7 @@ def create_app(config_name: str | None = None) -> Flask:
     _register_error_handlers(app)
     _register_security_headers(app)
     _register_cli_commands(app)
+    _register_static_cache_busting(app)
 
     app.logger.info(
         "Aplicación RIASEC inicializada en entorno '%s'.",
