@@ -772,7 +772,7 @@ html[data-theme="dark"] {
     position: absolute;
     inset: 0;
     transform-style: preserve-3d;
-    animation: hex-spin 26s linear infinite;
+    animation: prism-steps 18s cubic-bezier(.65,0,.35,1) infinite;
 }
 
 .scene-center:hover .prism3d__body {
@@ -958,13 +958,13 @@ html[data-theme="dark"] .pedestal__disc {
 
 @media (prefers-reduced-motion: reduce) {
     .prism3d,
-    .prism3d__body,
     .pedestal__ring {
         animation: none;
     }
 
+    /* El giro se mantiene, más lento, para mostrar las seis dimensiones. */
     .prism3d__body {
-        transform: rotateY(-25deg);
+        animation-duration: 30s;
     }
 
     .scene-panel--left,
@@ -975,45 +975,19 @@ html[data-theme="dark"] .pedestal__disc {
     }
 }
 
-/* Hexágono de Holland estático: las seis dimensiones visibles a la vez. */
-.hex-emblem {
-    position: relative;
-    z-index: 2;
-    width: min(330px, 82vw);
-    margin-bottom: 34px;
-    filter: drop-shadow(0 22px 28px rgba(5, 12, 30, 0.35));
+/* Giro por pasos: se detiene en cada cara R, I, A, S, E y C. */
+@keyframes prism-steps {
+    0.00% { transform: rotateY(0deg); }
+    12.00% { transform: rotateY(0deg); }
+    16.67% { transform: rotateY(-60deg); }
+    28.67% { transform: rotateY(-60deg); }
+    33.33% { transform: rotateY(-120deg); }
+    45.33% { transform: rotateY(-120deg); }
+    50.00% { transform: rotateY(-180deg); }
+    62.00% { transform: rotateY(-180deg); }
+    66.67% { transform: rotateY(-240deg); }
+    78.67% { transform: rotateY(-240deg); }
+    83.33% { transform: rotateY(-300deg); }
+    95.33% { transform: rotateY(-300deg); }
+    100% { transform: rotateY(-360deg); }
 }
-
-.holland-hex {
-    display: block;
-    width: 100%;
-    height: auto;
-    overflow: visible;
-}
-
-.hx-seg { stroke: rgba(255, 255, 255, 0.55); stroke-width: 1.4; stroke-linejoin: round; }
-.hx-seg--r { fill: var(--dim-r); }
-.hx-seg--i { fill: var(--dim-i); }
-.hx-seg--a { fill: var(--dim-a); }
-.hx-seg--s { fill: var(--dim-s); }
-.hx-seg--e { fill: var(--dim-e); }
-.hx-seg--c { fill: var(--dim-c); }
-
-.hx-gloss { pointer-events: none; }
-.hx-rim { fill: none; stroke: rgba(255, 255, 255, 0.7); stroke-width: 2; stroke-linejoin: round; }
-.hx-core { fill: #ffffff; opacity: 0.9; }
-
-.hx-letter,
-.hx-name {
-    fill: #ffffff;
-    text-anchor: middle;
-    paint-order: stroke;
-    stroke: rgba(5, 12, 30, 0.28);
-    stroke-width: 2px;
-}
-
-.hx-letter { font-size: 30px; font-weight: 850; }
-.hx-name { font-size: 7.2px; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; stroke-width: 1.5px; }
-
-/* El emblema y su base no se mueven. */
-.scene-center .pedestal__ring { animation: none; }
