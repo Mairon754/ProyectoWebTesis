@@ -46,7 +46,7 @@ from app.services.quality_service import run_automatic_quality_check
 from app.services.riasec_protocol import INSTRUMENT_VERIFICATION_VERIFIED
 
 DEFAULT_INSTRUMENT_VERSION = "IP_ES_60_V1"
-CURRENT_CONSENT_VERSION = "CONS_V2_LEGAL_2026"
+CURRENT_CONSENT_VERSION = "CONS_V3_LEGAL_2026"
 MAX_SUBJECTS = 3
 VALID_STAGES = {
     "demographics",
