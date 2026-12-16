@@ -64,7 +64,7 @@
         if (themeColor) {
             themeColor.setAttribute(
                 "content",
-                isDark ? "#171d2c" : "#5b4bdb",
+                isDark ? "#0a1122" : "#2952cc",
             );
         }
     }

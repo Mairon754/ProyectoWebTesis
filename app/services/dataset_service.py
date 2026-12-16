@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import uuid
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -29,6 +31,16 @@ from app.models import (
     SessionActivity,
     SessionSubject,
 )
+from app.services.quality_service import (
+    automatic_quality_is_current_and_passed,
+    automatic_quality_state,
+    latest_automatic_quality_check,
+)
+from app.services.riasec_protocol import (
+    DERIVED_TARGET_COLUMNS,
+    PRIMARY_TARGET_COLUMNS,
+    TARGET_PROTOCOL_VERSION,
+)
 
 
 class DatasetServiceError(ValueError):
@@ -36,17 +48,28 @@ class DatasetServiceError(ValueError):
 
 
 ML_TARGET_COLUMNS: tuple[str, ...] = (
-    "score_r",
-    "score_i",
-    "score_a",
-    "score_s",
-    "score_e",
-    "score_c",
+    *PRIMARY_TARGET_COLUMNS,
+    *DERIVED_TARGET_COLUMNS,
+)
+
+# Contrato científico primario para comparar arquitecturas bajo la misma X.
+# El identificador y la fase son metadatos; el predictor experimental es el
+# texto combinado T01-T03. Los seis puntajes RIASEC son la referencia Y
+# primaria y las categorías ordenadas se conservan como derivados.
+PRIMARY_EXPERIMENT_CONTRACT_VERSION = "VOC_RIASEC_TEXT_X_V2"
+PRIMARY_EXPERIMENT_PREDICTORS: tuple[str, ...] = ("texto_combinado",)
+PRIMARY_EXPERIMENT_METADATA: tuple[str, ...] = (
+    "record_id",
+    "collection_phase",
+)
+PRIMARY_EXPERIMENT_DERIVED_TARGETS: tuple[str, ...] = (
     "profile_1",
     "profile_2",
     "profile_3",
     "holland_code",
     "tie_top1",
+    "holland_code_resolved",
+    "tie_break_level",
 )
 
 # Variables cuya información puede revelar directamente la decisión profesional
@@ -114,6 +137,7 @@ def _riasec_targets(session: AssessmentSession) -> dict[str, Any]:
     result = session.riasec_result
     assert result is not None
     return {
+        "target_protocol_version": TARGET_PROTOCOL_VERSION,
         "score_r": result.score_r,
         "score_i": result.score_i,
         "score_a": result.score_a,
@@ -125,6 +149,8 @@ def _riasec_targets(session: AssessmentSession) -> dict[str, Any]:
         "profile_3": result.profile_3,
         "holland_code": result.holland_code,
         "tie_top1": result.tie_top1,
+        "holland_code_resolved": result.holland_code_resolved,
+        "tie_break_level": result.tie_break_level,
     }
 
 
@@ -211,11 +237,11 @@ def build_ml_record(session: AssessmentSession) -> dict[str, Any]:
 
     record: dict[str, Any] = {
         "participant_code": session.participant.participant_code,
-        "session_id": str(session.id),
         "age": session.age,
         "grade": session.grade,
         "municipality": session.municipality,
         "zone": session.zone,
+        "collection_phase": session.collection_phase,
         "has_career_in_mind": session.has_career_in_mind,
     }
     record.update(_interest_features(session))
@@ -239,6 +265,37 @@ def build_ml_record(session: AssessmentSession) -> dict[str, Any]:
     return record
 
 
+def build_primary_experiment_record(
+    session: AssessmentSession,
+) -> dict[str, Any]:
+    """Construye el registro congelable del experimento comparativo principal.
+
+    X queda limitada al texto libre combinado para que todas las arquitecturas
+    reciban la misma evidencia semántica. Las respuestas IP01-IP60, los scores
+    RIASEC y las variables contextuales no entran a X.
+    """
+
+    _require_session_ready(session)
+    texts = _open_text_features(session)
+    combined = texts.get("texto_combinado")
+    if not combined or not combined.strip():
+        raise DatasetServiceError(
+            "La sesión no contiene texto abierto utilizable como predictor."
+        )
+
+    targets = _riasec_targets(session)
+    return {
+        "participant_code": session.participant.participant_code,
+        "collection_phase": session.collection_phase,
+        "texto_combinado": combined,
+        **{column: targets[column] for column in PRIMARY_TARGET_COLUMNS},
+        **{
+            column: targets[column]
+            for column in PRIMARY_EXPERIMENT_DERIVED_TARGETS
+        },
+    }
+
+
 def build_transformer_record(session: AssessmentSession) -> dict[str, Any]:
     """Construye una fila compacta para experimentos NLP/Transformers."""
 
@@ -246,7 +303,7 @@ def build_transformer_record(session: AssessmentSession) -> dict[str, Any]:
     texts = _open_text_features(session)
     return {
         "participant_code": session.participant.participant_code,
-        "session_id": str(session.id),
+        "collection_phase": session.collection_phase,
         **texts,
         **_riasec_targets(session),
     }
@@ -274,6 +331,14 @@ def build_master_audit_record(session: AssessmentSession) -> dict[str, Any]:
         "has_career_in_mind": session.has_career_in_mind,
         "career_in_mind_text": session.career_in_mind_text,
         "instrument_version": session.instrument_version.code,
+        "instrument_verification_status": (
+            session.instrument_version.verification_status
+        ),
+        "instrument_local_content_hash_sha256": (
+            session.instrument_version.local_content_hash_sha256
+        ),
+        "scoring_spec_sha256": session.instrument_version.scoring_spec_sha256,
+        "collection_phase": session.collection_phase,
     }
 
     ordered_responses = sorted(
@@ -298,6 +363,7 @@ def review_session_quality(
     included_ml: bool = False,
     exclusion_reason: str | None = None,
     dataset_version: str | None = None,
+    commit: bool = True,
 ) -> DataQualityReview:
     """Crea o actualiza la decisión de calidad de una sesión.
 
@@ -322,6 +388,11 @@ def review_session_quality(
     if included_ml and session.status != "completed":
         raise DatasetServiceError(
             "Solo una sesión finalizada puede incluirse en ML."
+        )
+    if included_ml and not automatic_quality_is_current_and_passed(session):
+        raise DatasetServiceError(
+            "La sesión debe aprobar el control automático vigente antes de "
+            "marcarse included_ml=true."
         )
     if normalized_status == "excluded" and not exclusion_reason:
         raise DatasetServiceError(
@@ -348,7 +419,10 @@ def review_session_quality(
     review.reviewed_at = datetime.now(timezone.utc)
 
     try:
-        db.session.commit()
+        if commit:
+            db.session.commit()
+        else:
+            db.session.flush()
     except Exception:
         db.session.rollback()
         raise
@@ -398,7 +472,14 @@ def get_eligible_sessions(*, included_ml_only: bool = True) -> list[AssessmentSe
             DataQualityReview.included_ml.is_(True),
         )
 
-    return list(db.session.execute(statement).scalars().unique().all())
+    sessions = list(db.session.execute(statement).scalars().unique().all())
+    if included_ml_only:
+        sessions = [
+            session
+            for session in sessions
+            if automatic_quality_is_current_and_passed(session)
+        ]
+    return sessions
 
 
 def build_dataset(
@@ -429,16 +510,47 @@ def build_dataset(
     return records
 
 
-def export_records_to_csv(records: Iterable[dict[str, Any]]) -> str:
+def _tabular_safe_value(value: Any) -> Any:
+    """Neutraliza fórmulas al exportar texto controlado por participantes.
+
+    CSV/XLSX pueden interpretar cadenas que empiezan con =, +, - o @ como
+    fórmulas. Se antepone un apóstrofo para conservar el texto como dato.
+    """
+
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
+EMPTY_EXPORT_MESSAGE = (
+    "No hay registros para los filtros seleccionados. Los datasets ML y NLP "
+    "solo incluyen sesiones revisadas como válidas e incluidas para ML."
+)
+
+
+def export_records_to_csv(
+    records: Iterable[dict[str, Any]],
+    *,
+    delimiter: str = ",",
+) -> str:
     """Serializa registros a CSV UTF-8 usando solo la biblioteca estándar.
 
-    La función devuelve texto; decidir si se envía como descarga HTTP o se
-    escribe en disco corresponderá a fases posteriores.
+    `delimiter=";"` produce un CSV que Excel en español (Colombia) abre en
+    columnas separadas; el separador "," es el estándar para Python/pandas.
+    Un dataset vacío devuelve un encabezado explicativo en lugar de un
+    archivo en blanco.
     """
+
+    if delimiter not in {",", ";"}:
+        raise DatasetServiceError("El separador CSV debe ser ',' o ';'.")
 
     rows = list(records)
     if not rows:
-        return ""
+        buffer = io.StringIO(newline="")
+        writer = csv.writer(buffer, delimiter=delimiter)
+        writer.writerow(["sin_registros"])
+        writer.writerow([EMPTY_EXPORT_MESSAGE])
+        return buffer.getvalue()
 
     fieldnames: list[str] = []
     seen_fields: set[str] = set()
@@ -453,10 +565,13 @@ def export_records_to_csv(records: Iterable[dict[str, Any]]) -> str:
         buffer,
         fieldnames=fieldnames,
         extrasaction="raise",
+        delimiter=delimiter,
     )
     writer.writeheader()
     for row in rows:
-        writer.writerow(row)
+        writer.writerow(
+            {key: _tabular_safe_value(value) for key, value in row.items()}
+        )
     return buffer.getvalue()
 
 # ---------------------------------------------------------------------------
@@ -647,7 +762,14 @@ def get_research_sessions(
             raise DatasetServiceError("limit debe ser mayor que cero.")
         statement = statement.limit(limit)
 
-    return list(db.session.execute(statement).scalars().unique().all())
+    sessions = list(db.session.execute(statement).scalars().unique().all())
+    if included_ml_only:
+        sessions = [
+            session
+            for session in sessions
+            if automatic_quality_is_current_and_passed(session)
+        ]
+    return sessions
 
 
 def get_research_summary(
@@ -665,6 +787,10 @@ def get_research_summary(
         for session in sessions
     ]
 
+    automatic_states = [
+        automatic_quality_state(session) for session in sessions
+    ]
+
     return {
         "participants": len({session.participant_id for session in sessions}),
         "sessions": len(sessions),
@@ -680,6 +806,10 @@ def get_research_summary(
             bool(session.quality_review and session.quality_review.included_ml)
             for session in sessions
         ),
+        "automatic_quality_passed": automatic_states.count("passed"),
+        "automatic_quality_blocked": automatic_states.count("blocked"),
+        "automatic_quality_stale": automatic_states.count("stale"),
+        "automatic_quality_not_run": automatic_states.count("not_run"),
     }
 
 
@@ -710,7 +840,6 @@ def build_results_record(session: AssessmentSession) -> dict[str, Any]:
     assert result is not None
     return {
         "participant_code": session.participant.participant_code,
-        "session_id": str(session.id),
         "age": session.age,
         "grade": session.grade,
         "institution_code": session.institution_code,
@@ -731,6 +860,12 @@ def build_quality_record(session: AssessmentSession) -> dict[str, Any]:
     """Fila de trazabilidad/calidad para una sesión, incluso incompleta."""
 
     review = session.quality_review
+    automatic_check = latest_automatic_quality_check(session.id)
+    automatic_current = (
+        automatic_quality_is_current_and_passed(session)
+        if automatic_check is not None
+        else False
+    )
     response_times = [
         response.response_time_ms
         for response in session.onet_responses
@@ -770,6 +905,17 @@ def build_quality_record(session: AssessmentSession) -> dict[str, Any]:
             if response_times
             else None
         ),
+        "automatic_quality_protocol": (
+            automatic_check.protocol_version if automatic_check else None
+        ),
+        "automatic_quality_status": automatic_quality_state(session),
+        "automatic_quality_blockers": (
+            automatic_check.blocker_count if automatic_check else None
+        ),
+        "automatic_quality_warnings": (
+            automatic_check.warning_count if automatic_check else None
+        ),
+        "automatic_quality_current_passed": automatic_current,
         "quality_status": review.quality_status if review else "pending",
         "included_ml": bool(review and review.included_ml),
         "exclusion_reason": review.exclusion_reason if review else None,
@@ -831,11 +977,14 @@ def export_records_to_xlsx(
     rows = list(records)
     workbook = Workbook()
     worksheet = workbook.active
-    worksheet.title = (sheet_title or "dataset")[:31]
+    # Excel prohíbe \ / ? * [ ] : en el nombre de hoja (p. ej. "NLP / Transformers").
+    safe_title = re.sub(r"[\\/?*\[\]:]+", "-", sheet_title or "dataset")
+    safe_title = re.sub(r"\s*-\s*", " - ", safe_title).strip(" -'")
+    worksheet.title = (safe_title or "dataset")[:31]
 
     if not rows:
         worksheet.append(["sin_registros"])
-        worksheet.append(["No hay registros para los filtros seleccionados."])
+        worksheet.append([EMPTY_EXPORT_MESSAGE])
     else:
         fieldnames: list[str] = []
         seen_fields: set[str] = set()
@@ -848,8 +997,19 @@ def export_records_to_xlsx(
         worksheet.append(fieldnames)
 
         def excel_safe(value: Any) -> Any:
+            # Excel no admite fechas con zona horaria: se exportan en UTC
+            # sin tzinfo.
+            if isinstance(value, datetime) and value.tzinfo is not None:
+                return value.astimezone(timezone.utc).replace(tzinfo=None)
+            if isinstance(value, time) and value.tzinfo is not None:
+                return value.replace(tzinfo=None)
+            if isinstance(value, uuid.UUID):
+                return str(value)
+            if isinstance(value, Decimal):
+                return float(value)
             if isinstance(value, str):
-                return ILLEGAL_CHARACTERS_RE.sub("", value)
+                sanitized = ILLEGAL_CHARACTERS_RE.sub("", value)
+                return _tabular_safe_value(sanitized)
             if isinstance(value, (list, tuple, set)):
                 return "|".join(str(item) for item in value)
             if isinstance(value, dict):

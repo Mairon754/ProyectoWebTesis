@@ -11,11 +11,16 @@ from __future__ import annotations
 
 import uuid
 
-from flask import Blueprint, redirect, render_template, url_for
+from flask import Blueprint, abort, redirect, render_template, request, url_for
 
+from app.services.access_service import (
+    AssessmentAccessError,
+    require_assessment_access,
+)
 from app.services.assessment_service import (
     AssessmentNotFoundError,
     get_assessment,
+    next_step,
 )
 from app.services.riasec_service import build_result_interpretation
 
@@ -24,6 +29,20 @@ results_bp = Blueprint(
     __name__,
     url_prefix="/results",
 )
+
+
+@results_bp.before_request
+def require_owned_result():
+    """Protege resultados frente a acceso por UUID adivinado o compartido."""
+
+    session_id = (request.view_args or {}).get("session_id")
+    if session_id is None:
+        return None
+    try:
+        require_assessment_access(session_id)
+    except AssessmentAccessError:
+        abort(403, description="No autorizado para este resultado.")
+    return None
 
 
 def _result_view_model(assessment) -> dict[str, object] | None:
@@ -65,12 +84,18 @@ def result_page(session_id: uuid.UUID):
 
     data = _result_view_model(assessment)
     if data is None:
-        return redirect(
-            url_for(
-                "assessment.open_questions_page",
-                session_id=session_id,
+        from app.routes.assessment import next_step_url
+
+        if next_step(session_id) == "completed":
+            return (
+                render_template(
+                    "results.html",
+                    error="La evaluación está cerrada pero no tiene resultado.",
+                    result=None,
+                ),
+                409,
             )
-        )
+        return redirect(next_step_url(session_id))
 
     return render_template(
         "results.html",
