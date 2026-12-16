@@ -31,9 +31,15 @@ from app.services.assessment_service import (
     create_assessment,
 )
 from app.services.catalog_service import get_catalog_status
+from app.services.demographic_catalog_service import (
+    get_demographic_form_options,
+    get_municipality_options,
+    municipality_name_for_code,
+    selectable_institutions,
+)
 from app.services.institution_catalog import (
     TUMACO_MUNICIPALITY,
-    selectable_institutions,
+    TUMACO_MUNICIPALITY_CODE,
 )
 
 main_bp = Blueprint("main", __name__)
@@ -131,14 +137,30 @@ def _institution_options() -> list[tuple[str, str]]:
     )
 
 
+def _form_catalogs() -> dict:
+    """Listas del formulario demográfico, leídas de los catálogos en BD."""
+
+    return {
+        "institutions": _institution_options(),
+        "municipalities": get_municipality_options(),
+        "options": get_demographic_form_options(),
+    }
+
+
 def _municipality_from_form(form) -> str | None:
     """Convierte la lista Tumaco / Otro + caja de texto en un único valor."""
 
-    choice = (form.get("municipality_choice") or "").strip().lower()
-    if choice == "tumaco":
-        return TUMACO_MUNICIPALITY
-    if choice == "otro":
+    choice = (form.get("municipality_choice") or "").strip()
+    if choice.lower() == "otro":
         return (form.get("municipality_other") or "").strip() or None
+    if choice:
+        name = municipality_name_for_code(choice)
+        if name:
+            return name
+        # Valor histórico del formulario anterior.
+        if choice.upper() in {"TUMACO", TUMACO_MUNICIPALITY_CODE}:
+            return TUMACO_MUNICIPALITY
+        return None
     # Compatibilidad con clientes que envían el campo libre anterior.
     return (form.get("municipality") or "").strip() or None
 
@@ -194,7 +216,7 @@ def demographics():
                         collection_phase=current_app.config.get(
                             "COLLECTION_PHASE", "pilot"
                         ),
-                        institutions=_institution_options(),
+                        **_form_catalogs(),
                     ),
                     422,
                 )
@@ -213,7 +235,7 @@ def demographics():
                     collection_phase=current_app.config.get(
                         "COLLECTION_PHASE", "pilot"
                     ),
-                    institutions=_institution_options(),
+                    **_form_catalogs(),
                 ),
                 422,
             )
@@ -232,7 +254,7 @@ def demographics():
                     collection_phase=current_app.config.get(
                         "COLLECTION_PHASE", "pilot"
                     ),
-                    institutions=_institution_options(),
+                    **_form_catalogs(),
                 ),
                 500,
             )
@@ -252,7 +274,7 @@ def demographics():
         "demographics.html",
         form={},
         collection_phase=current_app.config.get("COLLECTION_PHASE", "pilot"),
-        institutions=_institution_options(),
+        **_form_catalogs(),
     )
 
 

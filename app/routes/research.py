@@ -36,7 +36,7 @@ from werkzeug.security import check_password_hash
 
 from app.extensions import db
 from app.models import ResearchAuditEvent
-from app.services.institution_catalog import INSTITUTION_NAMES
+from app.services.demographic_catalog_service import get_institution_names
 from app.services.assessment_service import (
     AssessmentNotFoundError,
     get_assessment,
@@ -293,7 +293,13 @@ def login():
 
     return render_template(
         "research_login.html",
-        error=error,
+        # `login_error` (no `error`) para que base.html no repita el aviso.
+        login_error=error,
+        username=(
+            request.form.get("username", "").strip()[:80]
+            if request.method == "POST"
+            else ""
+        ),
         configuration_ready=configuration_ready,
         csrf_token=_csrf_token(),
     )
@@ -352,7 +358,7 @@ def dashboard():
         dataset_labels=DATASET_LABELS,
         dataset_kinds=RESEARCH_DATASET_KINDS,
         export_query=urlencode(export_params),
-        institution_names=INSTITUTION_NAMES,
+        institution_names=get_institution_names(),
     )
 
 

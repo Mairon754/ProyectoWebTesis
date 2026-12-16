@@ -7,20 +7,11 @@
     rel="stylesheet"
     href="{{ url_for('static', filename='css/research.css') }}"
 >
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
 {% endblock %}
 
 {% block header_extra %}
-<div class="research-user" aria-label="Sesión de investigador">
-    <span class="research-user__name">
-        {{ researcher.display_name }} · {{ researcher.role }}
-    </span>
-    <form method="post" action="{{ url_for('research.logout') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="button button--ghost button--compact" type="submit">
-            Cerrar sesión
-        </button>
-    </form>
-</div>
+{% include "partials/research_header.html" %}
 {% endblock %}
 
 {% block main_class %}page-shell research-shell{% endblock %}
@@ -34,6 +25,11 @@
             Consulta el estado de la recolección, filtra sesiones, revisa la
             calidad de los registros y genera datasets para análisis.
         </p>
+        {% if researcher.role == 'data_manager' %}
+        <a class="button button--secondary research-hero__cta" href="{{ url_for('admin.index') }}">
+            Gestionar instituciones, municipios y opciones
+        </a>
+        {% endif %}
     </div>
     <div class="research-hero__side">
         <div class="mini-prism-stage" aria-hidden="true">

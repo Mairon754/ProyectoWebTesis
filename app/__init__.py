@@ -15,6 +15,7 @@ from .extensions import db, migrate
 def _register_blueprints(app: Flask) -> None:
     """Registra los módulos HTTP de la plataforma."""
 
+    from .routes.admin_catalogs import admin_bp
     from .routes.api import api_bp
     from .routes.assessment import assessment_bp
     from .routes.main import main_bp
@@ -26,6 +27,7 @@ def _register_blueprints(app: Flask) -> None:
     app.register_blueprint(results_bp)
     app.register_blueprint(api_bp)
     app.register_blueprint(research_bp)
+    app.register_blueprint(admin_bp)
 
 
 def _register_cli_commands(app: Flask) -> None:

@@ -41,7 +41,10 @@ from app.services.riasec_service import (
     RiasecScoringError,
     calculate_session_result,
 )
-from app.services.institution_catalog import INSTITUTION_NAMES
+from app.services.demographic_catalog_service import (
+    get_field_options,
+    get_institution_options,
+)
 from app.services.quality_service import run_automatic_quality_check
 from app.services.riasec_protocol import INSTRUMENT_VERIFICATION_VERIFIED
 
@@ -62,13 +65,7 @@ VALID_DEVICE_TYPES = {"mobile", "tablet", "desktop", "unknown"}
 VALID_CAREER_INTENT = {"si", "no", "no_estoy_seguro"}
 VALID_ZONES = {"urbana", "rural"}
 INTEREST_CODES = {f"G{index:02d}" for index in range(1, 13)}
-VALID_GENDERS = {
-    "mujer",
-    "hombre",
-    "no_binario",
-    "otro",
-    "prefiero_no_responder",
-}
+# Las opciones de género se administran en catalog_demographic_options.
 
 
 class AssessmentServiceError(ValueError):
@@ -192,6 +189,12 @@ def _get_instrument_version(code: str) -> InstrumentVersion:
     return version
 
 
+def _active_codes(field: str) -> set[str]:
+    """Códigos activos de un campo demográfico administrable."""
+
+    return {code for code, _ in get_field_options(field)}
+
+
 def _validate_demographics(
     data: Mapping[str, Any],
     *,
@@ -223,7 +226,7 @@ def _validate_demographics(
     assert municipality is not None
     institution_code = institution_code.upper()
 
-    if institution_code not in INSTITUTION_NAMES:
+    if institution_code not in {code for code, _ in get_institution_options()}:
         raise AssessmentValidationError(
             "Selecciona una institución educativa de la lista."
         )
@@ -248,13 +251,16 @@ def _validate_demographics(
     zone = _clean_text(data.get("zone"), required=True)
     assert zone is not None
     zone = zone.lower()
-    if zone not in VALID_ZONES:
-        raise AssessmentValidationError("La zona debe ser 'urbana' o 'rural'.")
+    if zone not in VALID_ZONES or zone not in _active_codes("zone"):
+        raise AssessmentValidationError("Selecciona una zona de la lista.")
 
     career_intent = _clean_text(data.get("has_career_in_mind"), required=True)
     assert career_intent is not None
     career_intent = career_intent.lower()
-    if career_intent not in VALID_CAREER_INTENT:
+    if (
+        career_intent not in VALID_CAREER_INTENT
+        or career_intent not in _active_codes("has_career_in_mind")
+    ):
         raise AssessmentValidationError(
             "has_career_in_mind debe ser si, no o no_estoy_seguro."
         )
@@ -262,7 +268,7 @@ def _validate_demographics(
     gender = _clean_text(data.get("gender_self_reported"))
     if gender:
         gender = gender.lower()
-        if gender not in VALID_GENDERS:
+        if gender not in _active_codes("gender_self_reported"):
             raise AssessmentValidationError("El género reportado no es válido.")
 
     device_type = _clean_text(data.get("device_type")) or "unknown"

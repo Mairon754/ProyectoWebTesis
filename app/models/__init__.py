@@ -13,6 +13,7 @@ from .assessment import (
     Subject,
 )
 from .dataset import DatasetRelease, DatasetReleaseMember
+from .demographic_catalog import DemographicOption, Institution, Municipality
 from .experiment import ExperimentRun
 from .instrument import Instrument, InstrumentVersion, InterestItem, ONetItem
 from .participant import ConsentRecord, Participant
@@ -29,11 +30,14 @@ __all__ = [
     "DataQualityReview",
     "DatasetRelease",
     "DatasetReleaseMember",
+    "DemographicOption",
     "ExperimentRun",
+    "Institution",
     "Instrument",
     "InstrumentVersion",
     "InterestItem",
     "InterestResponse",
+    "Municipality",
     "ONetItem",
     "ONetResponse",
     "OpenResponse",

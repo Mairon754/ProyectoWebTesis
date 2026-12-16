@@ -2,6 +2,23 @@
 
 {% block title %}Bienvenida | Plataforma RIASEC{% endblock %}
 
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+{% endblock %}
+
+{% block header_extra %}
+<a
+    class="admin-access"
+    href="{{ url_for('research.login') }}"
+    title="Ingreso para administradores e investigadores"
+>
+    <span class="admin-access__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><rect x="5" y="10.5" width="14" height="9.5" rx="2.4" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </span>
+    <span class="admin-access__label">Acceso administrador</span>
+</a>
+{% endblock %}
+
 {% block content %}
 <section class="stage-hero" aria-labelledby="welcome-title">
     <header class="stage-hero__intro">

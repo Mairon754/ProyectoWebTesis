@@ -162,7 +162,21 @@ La interfaz conserva como fortalezas del prototipo:
 
 Detalles y límites: `docs/product/PHASE_9_CONSOLIDATED_STRENGTHS.md`.
 
-## Seguridad y datos
+## Acceso de administradores y gestión de la encuesta
+
+- Botón **Acceso administrador** en la cabecera de la página de inicio.
+- Login: `/investigacion/login` (usuarios `RESEARCHER_*` del `.env`).
+- Panel de investigación: `/investigacion`.
+- Gestión de la encuesta (solo rol `data_manager`): `/investigacion/gestion`.
+  Permite agregar, editar, ordenar, desactivar o eliminar instituciones,
+  municipios y opciones de género; en zona y «carrera en mente» solo se edita
+  el texto visible y el orden. Los catálogos viven en las tablas
+  `catalog_institutions`, `catalog_municipalities` y
+  `catalog_demographic_options` (migración `e1b3c5d7f9a2`).
+- Un registro con respuestas asociadas no se borra: se desactiva. Su código
+  (o el nombre del municipio) tampoco se puede cambiar.
+- Las 60 preguntas O*NET y el cálculo RIASEC no se administran desde el panel.
+
 
 No deben subirse al repositorio:
 

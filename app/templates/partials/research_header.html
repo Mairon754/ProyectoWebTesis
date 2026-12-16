@@ -1,0 +1,25 @@
+<nav class="research-nav" aria-label="Módulo privado">
+    <a
+        class="research-nav__link {% if request.endpoint == 'research.dashboard' %}is-current{% endif %}"
+        href="{{ url_for('research.dashboard') }}"
+        {% if request.endpoint == 'research.dashboard' %}aria-current="page"{% endif %}
+    >Panel</a>
+    {% if researcher.role == 'data_manager' %}
+    <a
+        class="research-nav__link {% if request.endpoint and request.endpoint.startswith('admin.') %}is-current{% endif %}"
+        href="{{ url_for('admin.index') }}"
+        {% if request.endpoint and request.endpoint.startswith('admin.') %}aria-current="page"{% endif %}
+    >Gestión de la encuesta</a>
+    {% endif %}
+</nav>
+<div class="research-user" aria-label="Sesión de investigador">
+    <span class="research-user__name">
+        {{ researcher.display_name }} · {{ researcher.role }}
+    </span>
+    <form method="post" action="{{ url_for('research.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button button--ghost button--compact" type="submit">
+            Cerrar sesión
+        </button>
+    </form>
+</div>
