@@ -1,78 +1,142 @@
 {% extends "base.html" %}
 
-{% block title %}Acceso de investigadores · RIASEC{% endblock %}
+{% block title %}Acceso de administradores · RIASEC{% endblock %}
 
 {% block styles %}
 <link
     rel="stylesheet"
     href="{{ url_for('static', filename='css/research.css') }}"
 >
+<link
+    rel="stylesheet"
+    href="{{ url_for('static', filename='css/admin.css') }}"
+>
+{% endblock %}
+
+{% block header_extra %}
+<a class="button button--ghost button--compact" href="{{ url_for('main.index') }}">
+    ← Inicio
+</a>
 {% endblock %}
 
 {% block main_class %}page-shell research-shell research-shell--login{% endblock %}
 
 {% block content %}
-<section class="research-login-card" aria-labelledby="research-login-title">
-    <div class="research-login-card__icon" aria-hidden="true">⌁</div>
-    <p class="eyebrow">Área privada</p>
-    <h1 id="research-login-title">Acceso de investigadores</h1>
-    <p class="research-login-card__intro">
-        Este módulo permite consultar indicadores de la prueba piloto,
-        revisar calidad de registros y exportar datasets anonimizados.
-    </p>
-
-    {% if error %}
-        <div class="research-alert research-alert--error" role="alert">
-            {{ error }}
+<section class="login-stage" aria-labelledby="research-login-title">
+    <aside class="login-stage__aside" aria-hidden="true">
+        <div class="mini-prism-stage login-stage__prism">
+            <div class="hex-prism">
+                <div class="hex-face hex-face--r"><b>R</b><span>Realista</span></div>
+                <div class="hex-face hex-face--i"><b>I</b><span>Investigador</span></div>
+                <div class="hex-face hex-face--a"><b>A</b><span>Artístico</span></div>
+                <div class="hex-face hex-face--s"><b>S</b><span>Social</span></div>
+                <div class="hex-face hex-face--e"><b>E</b><span>Emprendedor</span></div>
+                <div class="hex-face hex-face--c"><b>C</b><span>Convencional</span></div>
+            </div>
         </div>
-    {% endif %}
+        <ul class="login-stage__features">
+            <li>
+                <svg viewBox="0 0 24 24" fill="none"><path d="M4 19V9m6 10V5m6 14v-7m4 7H3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                <span><strong>Panel de investigación</strong><small>Indicadores, calidad y exportación de datasets</small></span>
+            </li>
+            <li>
+                <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                <span><strong>Gestión de la encuesta</strong><small>Instituciones, municipios y opciones demográficas</small></span>
+            </li>
+            <li>
+                <svg viewBox="0 0 24 24" fill="none"><path d="M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6l-7-3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                <span><strong>Instrumento protegido</strong><small>Las 60 preguntas O*NET no se editan</small></span>
+            </li>
+        </ul>
+    </aside>
 
-    {% if not configuration_ready %}
-        <div class="research-alert research-alert--warning" role="status">
-            Las credenciales todavía no están configuradas en el servidor.
-            Define los hashes de contraseña en el archivo <code>.env</code>
-            antes de iniciar sesión.
+    <div class="research-login-card login-stage__card">
+        <div class="research-login-card__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><rect x="5" y="10.5" width="14" height="9.5" rx="2.4" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="15.2" r="1.3" fill="currentColor"/></svg>
         </div>
-    {% endif %}
+        <p class="eyebrow">Área privada</p>
+        <h1 id="research-login-title">Acceso de administradores</h1>
+        <p class="research-login-card__intro">
+            Ingresa con tu usuario de investigador para consultar la
+            recolección y gestionar la encuesta.
+        </p>
 
-    <form method="post" class="research-login-form" novalidate>
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        {% if login_error %}
+            <div class="research-alert research-alert--error" role="alert">
+                {{ login_error }}
+            </div>
+        {% endif %}
 
-        <div class="field-group">
-            <label for="username">Usuario</label>
-            <input
-                id="username"
-                name="username"
-                type="text"
-                autocomplete="username"
-                maxlength="80"
-                required
+        {% if not configuration_ready %}
+            <div class="research-alert research-alert--warning" role="status">
+                Las credenciales todavía no están configuradas en el servidor.
+                Define los hashes de contraseña en el archivo <code>.env</code>
+                antes de iniciar sesión.
+            </div>
+        {% endif %}
+
+        <form method="post" class="research-login-form" novalidate>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+            <div class="field-group">
+                <label for="username">Usuario</label>
+                <div class="input-icon">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6" stroke="currentColor" stroke-width="1.8"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                    <input
+                        id="username"
+                        name="username"
+                        type="text"
+                        autocomplete="username"
+                        autocapitalize="none"
+                        spellcheck="false"
+                        maxlength="80"
+                        value="{{ username or '' }}"
+                        required
+                        {% if not username %}autofocus{% endif %}
+                    >
+                </div>
+            </div>
+
+            <div class="field-group">
+                <label for="password">Contraseña</label>
+                <div class="input-icon input-icon--action">
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2.4" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                    <input
+                        id="password"
+                        name="password"
+                        type="password"
+                        autocomplete="current-password"
+                        required
+                        {% if username %}autofocus{% endif %}
+                    >
+                    <button
+                        class="input-icon__toggle"
+                        type="button"
+                        data-password-toggle="password"
+                        aria-controls="password"
+                        aria-pressed="false"
+                        hidden
+                    >Mostrar</button>
+                </div>
+            </div>
+
+            <button
+                class="button button--primary research-login-form__submit"
+                type="submit"
+                {% if not configuration_ready %}disabled{% endif %}
             >
-        </div>
+                Ingresar
+            </button>
+        </form>
 
-        <div class="field-group">
-            <label for="password">Contraseña</label>
-            <input
-                id="password"
-                name="password"
-                type="password"
-                autocomplete="current-password"
-                required
-            >
-        </div>
-
-        <button
-            class="button button--primary research-login-form__submit"
-            type="submit"
-            {% if not configuration_ready %}disabled{% endif %}
-        >
-            Entrar al módulo de investigación
-        </button>
-    </form>
-
-    <p class="research-login-card__privacy">
-        Acceso exclusivo para personal investigador autorizado. Los datasets
-        descargados deben conservarse en entornos institucionales protegidos.
-    </p>
+        <p class="research-login-card__privacy">
+            Acceso exclusivo para personal investigador autorizado. Los datasets
+            descargados deben conservarse en entornos institucionales protegidos.
+        </p>
+    </div>
 </section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
 {% endblock %}

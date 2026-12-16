@@ -541,6 +541,11 @@ def seed_catalogs() -> dict[str, int]:
         _seed_interest_items(summary)
         _seed_subjects(summary)
         _seed_activities(summary)
+        from app.services.demographic_catalog_service import (
+            seed_demographic_catalogs,
+        )
+
+        summary.update(seed_demographic_catalogs(commit=False))
         db.session.commit()
         return summary
     except Exception:

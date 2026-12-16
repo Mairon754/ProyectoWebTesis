@@ -1,0 +1,325 @@
+{% extends "base.html" %}
+
+{% block title %}Gestión de la encuesta · RIASEC{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/research.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+{% endblock %}
+
+{% block header_extra %}
+{% include "partials/research_header.html" %}
+{% endblock %}
+
+{% block main_class %}page-shell research-shell admin-shell{% endblock %}
+
+{% macro status_chips(item, protected=false, authorized=none) %}
+    {% if item.record.is_active %}
+        <span class="admin-chip admin-chip--active">Activa en la encuesta</span>
+    {% else %}
+        <span class="admin-chip admin-chip--inactive">Desactivada</span>
+    {% endif %}
+    {% if protected %}
+        <span class="admin-chip admin-chip--locked" title="Registro fijo: no se puede eliminar">Fija</span>
+    {% endif %}
+    {% if authorized %}
+        <span class="admin-chip admin-chip--authorized" title="Incluida en AUTHORIZED_INSTITUTION_CODES">Autorizada fase final</span>
+    {% endif %}
+    <span class="admin-chip admin-chip--usage" title="Sesiones de evaluación que ya usan este valor">
+        {{ item.usage }} respuesta{{ '' if item.usage == 1 else 's' }}
+    </span>
+{% endmacro %}
+
+{% macro delete_form(action, item, protected=false) %}
+    {% if not protected %}
+    <form
+        method="post"
+        action="{{ action }}"
+        class="admin-item__danger"
+        data-confirm="{% if item.usage %}Este registro tiene {{ item.usage }} respuesta(s): no se borrará, se desactivará. ¿Continuar?{% else %}Se eliminará definitivamente. ¿Continuar?{% endif %}"
+    >
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="button button--danger button--compact" type="submit">
+            {% if item.usage %}Desactivar (tiene respuestas){% else %}Eliminar{% endif %}
+        </button>
+    </form>
+    {% endif %}
+{% endmacro %}
+
+{% block content %}
+<section class="research-hero admin-hero" aria-labelledby="admin-title">
+    <div>
+        <p class="eyebrow">Módulo privado · Administración</p>
+        <h1 id="admin-title">Gestión de la encuesta</h1>
+        <p>
+            Agrega, edita o desactiva las listas del paso <strong>Datos
+            generales</strong> sin modificar el código. Los cambios se ven de
+            inmediato en el formulario de los estudiantes.
+        </p>
+    </div>
+    <div class="research-hero__badge admin-hero__badge">
+        <strong>Fase: {{ 'definitiva' if collection_phase == 'final' else 'piloto' }}</strong>
+        <span>Rol data_manager</span>
+    </div>
+</section>
+
+<div class="admin-guard" role="note">
+    <span class="admin-guard__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6l-7-3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </span>
+    <div>
+        <strong>Protegido:</strong> las 60 preguntas O*NET y el cálculo RIASEC
+        no se pueden modificar desde aquí. Un registro que ya tiene respuestas
+        no se borra: se desactiva para conservar la consistencia del dataset.
+    </div>
+</div>
+
+{% if migration_pending %}
+<section class="research-panel">
+    <div class="research-alert research-alert--warning" role="alert">
+        Las tablas de catálogos todavía no existen en la base de datos.
+        Ejecuta <code>flask db upgrade</code> y recarga esta página.
+    </div>
+</section>
+{% else %}
+
+<nav class="admin-tabs" aria-label="Secciones de gestión">
+    <a href="#instituciones">Instituciones <span>{{ institutions|length }}</span></a>
+    <a href="#municipios">Municipios <span>{{ municipalities|length }}</span></a>
+    <a href="#opciones">Otras opciones</a>
+</nav>
+
+{# ------------------------------------------------------------- Instituciones #}
+<section id="instituciones" class="research-panel admin-section" aria-labelledby="inst-title">
+    <div class="research-panel__heading">
+        <div>
+            <p class="eyebrow">Datos generales</p>
+            <h2 id="inst-title">Instituciones educativas</h2>
+            <p class="research-panel__note">
+                El <strong>código</strong> es lo que se guarda en cada respuesta
+                (y el que usa <code>AUTHORIZED_INSTITUTION_CODES</code>); el
+                nombre es lo que ve el estudiante.
+            </p>
+        </div>
+    </div>
+
+    <form method="post" action="{{ url_for('admin.create_institution') }}" class="admin-add">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field-group admin-add__code">
+            <label for="new-inst-code">Código</label>
+            <input type="text" id="new-inst-code" name="code" required maxlength="30" pattern="[A-Za-z0-9_]{2,30}" placeholder="IE_NUEVA_ESCUELA" autocomplete="off">
+        </div>
+        <div class="field-group admin-add__name">
+            <label for="new-inst-name">Nombre visible</label>
+            <input type="text" id="new-inst-name" name="name" required maxlength="200" placeholder="Institución Educativa …" autocomplete="off">
+        </div>
+        <div class="field-group admin-add__order">
+            <label for="new-inst-order">Orden</label>
+            <input id="new-inst-order" name="sort_order" type="number" min="0" max="9999" value="{{ (institutions|length + 1) * 10 }}">
+        </div>
+        <button class="button admin-add__submit" type="submit">Agregar institución</button>
+    </form>
+
+    <ul class="admin-list">
+        {% for item in institutions %}
+        {% set r = item.record %}
+        <li class="admin-item {% if not r.is_active %}admin-item--inactive{% endif %}">
+            <details>
+                <summary>
+                    <span class="admin-item__order">{{ r.sort_order }}</span>
+                    <span class="admin-item__main">
+                        <strong>{{ r.name }}</strong>
+                        <code>{{ r.code }}</code>
+                    </span>
+                    <span class="admin-item__chips">
+                        {{ status_chips(item, authorized=(r.code in authorized_codes)) }}
+                    </span>
+                    <span class="admin-item__edit" aria-hidden="true">Editar</span>
+                </summary>
+                <div class="admin-item__body">
+                    <form method="post" action="{{ url_for('admin.update_institution', record_id=r.id) }}" class="admin-edit">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <div class="field-group">
+                            <label for="inst-code-{{ r.id }}">Código</label>
+                            <input type="text" id="inst-code-{{ r.id }}" name="code" value="{{ r.code }}" maxlength="30" {% if item.usage %}readonly title="Tiene respuestas: el código no se puede cambiar"{% endif %}>
+                        </div>
+                        <div class="field-group admin-edit__wide">
+                            <label for="inst-name-{{ r.id }}">Nombre visible</label>
+                            <input type="text" id="inst-name-{{ r.id }}" name="name" value="{{ r.name }}" maxlength="200" required>
+                        </div>
+                        <div class="field-group">
+                            <label for="inst-order-{{ r.id }}">Orden</label>
+                            <input id="inst-order-{{ r.id }}" name="sort_order" type="number" min="0" max="9999" value="{{ r.sort_order }}">
+                        </div>
+                        <label class="admin-switch">
+                            <input type="checkbox" name="is_active" value="1" {% if r.is_active %}checked{% endif %}>
+                            <span>Visible en la encuesta</span>
+                        </label>
+                        <button class="button button--compact" type="submit">Guardar cambios</button>
+                    </form>
+                    {{ delete_form(url_for('admin.delete_institution', record_id=r.id), item) }}
+                </div>
+            </details>
+        </li>
+        {% else %}
+        <li class="research-empty">No hay instituciones registradas.</li>
+        {% endfor %}
+    </ul>
+</section>
+
+{# --------------------------------------------------------------- Municipios #}
+<section id="municipios" class="research-panel admin-section" aria-labelledby="mun-title">
+    <div class="research-panel__heading">
+        <div>
+            <p class="eyebrow">Datos generales</p>
+            <h2 id="mun-title">Municipios</h2>
+            <p class="research-panel__note">
+                La opción <strong>«Otro»</strong> (con caja de texto) siempre
+                aparece al final. San Andrés de Tumaco es fijo porque la
+                muestra definitiva se restringe a ese municipio.
+            </p>
+        </div>
+    </div>
+
+    <form method="post" action="{{ url_for('admin.create_municipality') }}" class="admin-add">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <div class="field-group admin-add__name">
+            <label for="new-mun-name">Nombre</label>
+            <input type="text" id="new-mun-name" name="name" required maxlength="100" placeholder="Francisco Pizarro" autocomplete="off">
+        </div>
+        <div class="field-group admin-add__code">
+            <label for="new-mun-code">Código <span class="muted">(opcional)</span></label>
+            <input type="text" id="new-mun-code" name="code" maxlength="30" pattern="[A-Za-z0-9_]{2,30}" placeholder="Se genera del nombre" autocomplete="off">
+        </div>
+        <div class="field-group admin-add__order">
+            <label for="new-mun-order">Orden</label>
+            <input id="new-mun-order" name="sort_order" type="number" min="0" max="9999" value="{{ (municipalities|length + 1) * 10 }}">
+        </div>
+        <button class="button admin-add__submit" type="submit">Agregar municipio</button>
+    </form>
+
+    <ul class="admin-list">
+        {% for item in municipalities %}
+        {% set r = item.record %}
+        <li class="admin-item {% if not r.is_active %}admin-item--inactive{% endif %}">
+            <details>
+                <summary>
+                    <span class="admin-item__order">{{ r.sort_order }}</span>
+                    <span class="admin-item__main">
+                        <strong>{{ r.name }}</strong>
+                        <code>{{ r.code }}</code>
+                    </span>
+                    <span class="admin-item__chips">{{ status_chips(item, protected=r.is_protected) }}</span>
+                    <span class="admin-item__edit" aria-hidden="true">Editar</span>
+                </summary>
+                <div class="admin-item__body">
+                    <form method="post" action="{{ url_for('admin.update_municipality', record_id=r.id) }}" class="admin-edit">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <div class="field-group admin-edit__wide">
+                            <label for="mun-name-{{ r.id }}">Nombre</label>
+                            <input type="text" id="mun-name-{{ r.id }}" name="name" value="{{ r.name }}" maxlength="100" required {% if item.usage or r.is_protected %}readonly title="Tiene respuestas o es fijo: el nombre no se puede cambiar"{% endif %}>
+                        </div>
+                        <div class="field-group">
+                            <label for="mun-order-{{ r.id }}">Orden</label>
+                            <input id="mun-order-{{ r.id }}" name="sort_order" type="number" min="0" max="9999" value="{{ r.sort_order }}">
+                        </div>
+                        <label class="admin-switch">
+                            <input type="checkbox" name="is_active" value="1" {% if r.is_active %}checked{% endif %} {% if r.is_protected %}disabled{% endif %}>
+                            <span>Visible en la encuesta</span>
+                        </label>
+                        {% if r.is_protected %}<input type="hidden" name="is_active" value="1">{% endif %}
+                        <button class="button button--compact" type="submit">Guardar cambios</button>
+                    </form>
+                    {{ delete_form(url_for('admin.delete_municipality', record_id=r.id), item, protected=r.is_protected) }}
+                </div>
+            </details>
+        </li>
+        {% else %}
+        <li class="research-empty">No hay municipios registrados.</li>
+        {% endfor %}
+    </ul>
+</section>
+
+{# ------------------------------------------------------------------ Opciones #}
+<section id="opciones" class="research-panel admin-section" aria-labelledby="opt-title">
+    <div class="research-panel__heading">
+        <div>
+            <p class="eyebrow">Datos generales</p>
+            <h2 id="opt-title">Otras opciones demográficas</h2>
+            <p class="research-panel__note">
+                Edad (14–25) y grado (10/11) son criterios de elegibilidad
+                aprobados y no se editan aquí.
+            </p>
+        </div>
+    </div>
+
+    <div class="admin-option-groups">
+    {% for field, meta in option_fields.items() %}
+        <article class="admin-option-group" aria-labelledby="opt-{{ field }}">
+            <header>
+                <h3 id="opt-{{ field }}">{{ meta.label }}</h3>
+                <p class="research-panel__note">{{ meta.help }}</p>
+            </header>
+
+            <ul class="admin-list admin-list--compact">
+            {% for item in options.get(field, []) %}
+                {% set r = item.record %}
+                <li class="admin-item {% if not r.is_active %}admin-item--inactive{% endif %}">
+                    <details>
+                        <summary>
+                            <span class="admin-item__order">{{ r.sort_order }}</span>
+                            <span class="admin-item__main">
+                                <strong>{{ r.label }}</strong>
+                                <code>{{ r.code }}</code>
+                            </span>
+                            <span class="admin-item__chips">{{ status_chips(item, protected=r.is_protected) }}</span>
+                            <span class="admin-item__edit" aria-hidden="true">Editar</span>
+                        </summary>
+                        <div class="admin-item__body">
+                            <form method="post" action="{{ url_for('admin.update_option', record_id=r.id) }}" class="admin-edit">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <div class="field-group admin-edit__wide">
+                                    <label for="opt-label-{{ r.id }}">Texto visible</label>
+                                    <input type="text" id="opt-label-{{ r.id }}" name="label" value="{{ r.label }}" maxlength="120" required>
+                                </div>
+                                <div class="field-group">
+                                    <label for="opt-order-{{ r.id }}">Orden</label>
+                                    <input id="opt-order-{{ r.id }}" name="sort_order" type="number" min="0" max="9999" value="{{ r.sort_order }}">
+                                </div>
+                                <label class="admin-switch">
+                                    <input type="checkbox" name="is_active" value="1" {% if r.is_active %}checked{% endif %}>
+                                    <span>Visible en la encuesta</span>
+                                </label>
+                                <button class="button button--compact" type="submit">Guardar cambios</button>
+                            </form>
+                            {{ delete_form(url_for('admin.delete_option', record_id=r.id), item, protected=r.is_protected) }}
+                        </div>
+                    </details>
+                </li>
+            {% endfor %}
+            </ul>
+
+            {% if meta.allow_new %}
+            <form method="post" action="{{ url_for('admin.create_option', field=field) }}" class="admin-add admin-add--inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="field-group admin-add__name">
+                    <label for="new-{{ field }}-label">Nueva opción</label>
+                    <input type="text" id="new-{{ field }}-label" name="label" required maxlength="120" placeholder="Texto que verá el estudiante" autocomplete="off">
+                </div>
+                <div class="field-group admin-add__order">
+                    <label for="new-{{ field }}-order">Orden</label>
+                    <input id="new-{{ field }}-order" name="sort_order" type="number" min="0" max="9999" value="{{ (options.get(field, [])|length + 1) * 10 }}">
+                </div>
+                <button class="button admin-add__submit" type="submit">Agregar</button>
+            </form>
+            {% endif %}
+        </article>
+    {% endfor %}
+    </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
+{% endblock %}

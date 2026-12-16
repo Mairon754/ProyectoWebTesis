@@ -1,6 +1,11 @@
-"""Instituciones educativas participantes de San Andrés de Tumaco.
+"""Valores iniciales de los catálogos demográficos.
 
-El código (máx. 30 caracteres) es lo que se guarda en
+Desde dic 2026 las instituciones, municipios y opciones demográficas se
+administran en la base de datos (panel `/investigacion/gestion`). Este módulo
+conserva los valores con los que se siembran esas tablas y sirve de respaldo
+si la migración todavía no se ha aplicado.
+
+El código de institución (máx. 30 caracteres) es lo que se guarda en
 `assessment_sessions.institution_code`; el nombre solo se muestra en la
 interfaz. Para la recolección final, `AUTHORIZED_INSTITUTION_CODES` debe usar
 estos mismos códigos.
@@ -9,6 +14,31 @@ estos mismos códigos.
 from __future__ import annotations
 
 TUMACO_MUNICIPALITY = "San Andrés de Tumaco"
+TUMACO_MUNICIPALITY_CODE = "TUMACO"
+
+DEFAULT_MUNICIPALITIES: tuple[tuple[str, str], ...] = (
+    (TUMACO_MUNICIPALITY_CODE, TUMACO_MUNICIPALITY),
+)
+
+# (campo, código, etiqueta, protegido). Los códigos protegidos están ligados a
+# restricciones de la base o a análisis ya definidos y no se pueden borrar.
+DEFAULT_DEMOGRAPHIC_OPTIONS: tuple[tuple[str, str, str, bool], ...] = (
+    ("zone", "urbana", "Urbana", True),
+    ("zone", "rural", "Rural", True),
+    ("gender_self_reported", "mujer", "Mujer", False),
+    ("gender_self_reported", "hombre", "Hombre", False),
+    ("gender_self_reported", "no_binario", "No binario", False),
+    ("gender_self_reported", "otro", "Otro", False),
+    (
+        "gender_self_reported",
+        "prefiero_no_responder",
+        "Prefiero no responder",
+        False,
+    ),
+    ("has_career_in_mind", "si", "Sí", True),
+    ("has_career_in_mind", "no", "No", True),
+    ("has_career_in_mind", "no_estoy_seguro", "No estoy seguro", True),
+)
 
 TUMACO_INSTITUTIONS: tuple[tuple[str, str], ...] = (
     ("IE_GENERAL_SANTANDER", "Institución Educativa General Santander"),
@@ -55,18 +85,3 @@ TUMACO_INSTITUTIONS: tuple[tuple[str, str], ...] = (
 
 INSTITUTION_NAMES: dict[str, str] = dict(TUMACO_INSTITUTIONS)
 
-
-def selectable_institutions(
-    collection_phase: str,
-    authorized_codes: tuple[str, ...] | list[str] | set[str],
-) -> list[tuple[str, str]]:
-    """Lista mostrada en el formulario.
-
-    En fase final solo aparecen las instituciones autorizadas por
-    configuración; en piloto aparecen todas las instituciones del catálogo.
-    """
-
-    if collection_phase == "final":
-        authorized = {code.strip().upper() for code in authorized_codes}
-        return [item for item in TUMACO_INSTITUTIONS if item[0] in authorized]
-    return list(TUMACO_INSTITUTIONS)

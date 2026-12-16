@@ -87,9 +87,11 @@
                 data-other-toggle="municipality-other-group"
             >
                 <option value="">Selecciona</option>
-                <option value="tumaco" {% if municipality_choice == 'tumaco' %}selected{% endif %}>
-                    San Andrés de Tumaco
+                {% for code, name in municipalities %}
+                <option value="{{ code }}" {% if municipality_choice|upper == code|upper %}selected{% endif %}>
+                    {{ name }}
                 </option>
+                {% endfor %}
                 <option value="otro" {% if municipality_choice == 'otro' %}selected{% endif %}>
                     Otro
                 </option>
@@ -122,26 +124,18 @@
     <fieldset class="selection-section">
         <legend>Zona</legend>
         <div class="choice-grid choice-grid--two">
+            {% for code, label in options.zone %}
             <label class="choice-card">
                 <input
                     type="radio"
                     name="zone"
-                    value="urbana"
+                    value="{{ code }}"
                     required
-                    {% if form.get('zone') == 'urbana' %}checked{% endif %}
+                    {% if form.get('zone') == code %}checked{% endif %}
                 >
-                <span class="choice-card__text">Urbana</span>
+                <span class="choice-card__text">{{ label }}</span>
             </label>
-            <label class="choice-card">
-                <input
-                    type="radio"
-                    name="zone"
-                    value="rural"
-                    required
-                    {% if form.get('zone') == 'rural' %}checked{% endif %}
-                >
-                <span class="choice-card__text">Rural</span>
-            </label>
+            {% endfor %}
         </div>
     </fieldset>
 
@@ -152,11 +146,9 @@
             </label>
             <select id="gender_self_reported" name="gender_self_reported">
                 <option value="">Prefiero no indicarlo aquí</option>
-                <option value="mujer" {% if form.get('gender_self_reported') == 'mujer' %}selected{% endif %}>Mujer</option>
-                <option value="hombre" {% if form.get('gender_self_reported') == 'hombre' %}selected{% endif %}>Hombre</option>
-                <option value="no_binario" {% if form.get('gender_self_reported') == 'no_binario' %}selected{% endif %}>No binario</option>
-                <option value="otro" {% if form.get('gender_self_reported') == 'otro' %}selected{% endif %}>Otro</option>
-                <option value="prefiero_no_responder" {% if form.get('gender_self_reported') == 'prefiero_no_responder' %}selected{% endif %}>Prefiero no responder</option>
+                {% for code, label in options.gender_self_reported %}
+                <option value="{{ code }}" {% if form.get('gender_self_reported') == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
             </select>
         </div>
 
@@ -166,9 +158,9 @@
             </label>
             <select id="has_career_in_mind" name="has_career_in_mind" required>
                 <option value="">Selecciona</option>
-                <option value="si" {% if form.get('has_career_in_mind') == 'si' %}selected{% endif %}>Sí</option>
-                <option value="no" {% if form.get('has_career_in_mind') == 'no' %}selected{% endif %}>No</option>
-                <option value="no_estoy_seguro" {% if form.get('has_career_in_mind') == 'no_estoy_seguro' %}selected{% endif %}>No estoy seguro</option>
+                {% for code, label in options.has_career_in_mind %}
+                <option value="{{ code }}" {% if form.get('has_career_in_mind') == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
             </select>
         </div>
     </div>
